@@ -4,7 +4,7 @@ import {
   PITCH_RESULTS, ROLE_KEYS, ROLE_LABELS, STATUS_COLORS, getStage,
   isOverdue, isDueSoon, daysUntil, todayStr, monthNow, formatMoney,
   getRoleMismatch, getMissingRoles, roleDisplayName, exportCSV, getDesignerIds,
-  projectTypeLabel, projectTypeBadgeColor, projectTypeMeta
+  projectTypeLabel, projectTypeBadgeColor, getMonthlyStats
 } from '../store.js'
 import {
   Card, Badge, PriorityBadge, ProgressBar, EmptyState, Field, Input,
@@ -24,6 +24,9 @@ const PROJECT_PALETTE = [
   { bg: '#dff5ee', fg: '#2b8f74', bar: '#4fc0a1' }, // 薄荷
   { bg: '#fdeadb', fg: '#c05f3c', bar: '#e8825e' }, // 珊瑚
 ]
+
+// 未成交项目（类型 lost）的卡片统一用灰色，与类型徽标 / 分布图例的「未成交=灰」保持一致
+const LOST_CARD_COLOR = { bg: '#eef1f5', fg: '#6b7280', bar: '#c9cdd4' }
 
 function hashString(text) {
   let h = 0
@@ -79,10 +82,12 @@ function ProjectCard({ project: p, color, members, onOpen }) {
   const soon = isDueSoon(p)
   const days = p.endDate ? daysUntil(p.endDate) : null
   const progress = Math.max(0, Math.min(100, Number(p.progress) || 0))
+  // 未成交项目（类型 lost）卡片统一灰色，不再使用项目专属色
+  const c = p.type === 'lost' ? LOST_CARD_COLOR : color
   return (
-    <div className="project-card" style={{ '--pc': color.bar, '--pc-bg': color.bg, '--pc-fg': color.fg }} onClick={() => onOpen(p.id)}>
+    <div className="project-card" style={{ '--pc': c.bar, '--pc-bg': c.bg, '--pc-fg': c.fg }} onClick={() => onOpen(p.id)}>
       <div className="pc-head">
-        <RingProgress value={progress} color={color.bar} />
+        <RingProgress value={progress} color={c.bar} />
         <div className="pc-ident">
           <h3 title={p.name}>{p.name}</h3>
           <div className="pc-meta"><span className="mono">{p.id}</span>{p.client && <span>· {p.client}</span>}</div>
@@ -95,8 +100,7 @@ function ProjectCard({ project: p, color, members, onOpen }) {
       <div className="pc-stage">{getStage(progress)} · 进度 {progress}%</div>
       <div className="pc-timeline">
         <div className="pc-dates"><span>{p.startDate || '—'}</span><span>{p.endDate || '—'}</span></div>
-        <div className="pc-track"><i style={{ width: `${progress}%`, background: color.bar }} /></div>
-        {overdue && <div className="pc-warning danger">已逾期 {Math.abs(days)} 天</div>}
+        <div className="pc-track"><i style={{ width: `${progress}%`, background: c.bar }} /></div>
         {soon && !overdue && <div className="pc-warning warn">{days} 天后到期</div>}
       </div>
       <div className="pc-people">
@@ -192,18 +196,16 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
     return String(b.endDate || '').localeCompare(String(a.endDate || ''))
   }), [filtered, sortBy])
 
-  // 类型分布数据：用于图形化概览（直接成交 / 比稿 / 未成交）
-  const typeStats = useMemo(() => {
-    const rows = PROJECT_TYPES.map((t) => ({
-      label: projectTypeLabel(t.value),
-      value: filtered.filter((p) => p.type === t.value).length,
-      color: projectTypeMeta(t.value).bar,
-    }))
-    const known = new Set(PROJECT_TYPES.map((t) => t.value))
-    const other = filtered.filter((p) => !known.has(p.type)).length
-    if (other) rows.push({ label: '其他', value: other, color: projectTypeMeta('unknown').bar })
-    return rows.filter((x) => x.value > 0)
-  }, [filtered])
+  // 顶部 4 张卡片：与首页「第一层 · 经营核心数据」完全同口径（本月全量项目，不随筛选联动）
+  const ym = monthNow()
+  const today = todayStr()
+  const monthStats = useMemo(() => getMonthlyStats(projects, ym, today), [projects, ym, today])
+  const isFinished = (p) => {
+    const finish = p.actualCompleteDate || p.endDate
+    return p.status === '已完成' || (!!finish && finish <= today)
+  }
+  const dealDone = projects.filter((p) => p.dealStatus === '已成交' && p.status !== '已取消')
+  const landed = dealDone.filter(isFinished)
 
   const columns = [
     { title: '编号', key: 'id', sortable: true, render: (p) => <span className="mono">{p.id}</span> },
@@ -271,30 +273,24 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
 
       <div className="overview-strip">
         <div className="overview-item">
-          <span>筛选结果</span>
-          <b>{filtered.length}</b>
-          <small>个项目</small>
-        </div>
-        <div className="overview-item overview-status">
-          <span>类型分布</span>
-          <div className="status-bars">
-            {typeStats.length === 0 && <em className="muted">暂无数据</em>}
-            {typeStats.map((s) => (
-              <div className="status-seg" key={s.label} title={`${s.label} ${s.value} 个`} style={{ flex: s.value, background: s.color }}>
-                <span>{s.label} {s.value}</span>
-              </div>
-            ))}
-          </div>
+          <span>本月项目总数</span>
+          <b>{monthStats.total}</b>
+          <small>新增 {monthStats.newCount} · 结束 {monthStats.endedCount}</small>
         </div>
         <div className="overview-item">
-          <span>平均进度</span>
-          <b>{filtered.length ? Math.round(filtered.reduce((s, p) => s + (Number(p.progress) || 0), 0) / filtered.length) : 0}%</b>
-          <small>按项目进度</small>
+          <span>直接成交项目</span>
+          <b>{monthStats.directCount}</b>
+          <small>占比 {monthStats.directRatio}%</small>
         </div>
         <div className="overview-item">
-          <span>已成交金额</span>
-          <b className="money">{formatMoney(filtered.filter((p) => p.dealStatus === '已成交').reduce((s, p) => s + (Number(p.dealAmount) || 0), 0))}</b>
-          <small>按实际成交</small>
+          <span>比稿项目</span>
+          <b>{monthStats.pitchCount}</b>
+          <small>占比 {monthStats.pitchRatio}%</small>
+        </div>
+        <div className="overview-item">
+          <span>已落地项目</span>
+          <b>{landed.length}</b>
+          <small>已成交 {dealDone.length} 个 · 已完结 {landed.length} 个</small>
         </div>
       </div>
 

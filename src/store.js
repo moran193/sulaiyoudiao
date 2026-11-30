@@ -198,14 +198,33 @@ export function isBoardProject(p) {
   return true
 }
 
-/* 进度满 100% 视为已完工：不参与「首页成员项目统计」「成员统计」「项目排期」展示。
-   仅按 progress 数值判断，不改写 status；空值 / 非数字按 0 处理（不排除）。 */
+/* 进度满 100% 视为已完工：不参与「首页成员项目统计」「首页当前项目列表」、
+   「成员统计」「项目排期」展示。仅按 progress 数值判断，不改写 status；
+   空值 / 非数字按 0 处理（不排除）。 */
 export function isProgressComplete(p) {
   return Number(p?.progress) >= 100
 }
 
 export function isOverdue(p, today = todayStr()) {
   return isActive(p) && !!p.endDate && p.endDate < today
+}
+
+/* 已成交项目过了结束日期（逾期）即视为已交付完工：自动把进度补到 100%。
+   仅作用于「成交状态=已成交」且当前仍算逾期（未完成 / 未取消）的项目；
+   只把 <100 的补到 100，幂等，不改写 status、成交状态、金额等任何其他字段。
+   进度变 100% 后，按既有口径会自动退出首页成员统计、成员统计页与项目排期页。 */
+export function autoCompleteOverdueDeals(state, today = todayStr()) {
+  const list = state?.projects
+  if (!Array.isArray(list) || list.length === 0) return state
+  let changed = false
+  const projects = list.map((p) => {
+    if (p?.dealStatus === '已成交' && Number(p?.progress) < 100 && isOverdue(p, today)) {
+      changed = true
+      return { ...p, progress: 100 }
+    }
+    return p
+  })
+  return changed ? { ...state, projects } : state
 }
 
 export function isDueSoon(p, today = todayStr(), days = 3) {
@@ -721,6 +740,7 @@ function friendlySyncError(e) {
 export function StoreProvider({ children }) {
   const [state, setState] = useState(loadState)
   const [sync, setSync] = useState({ status: 'connecting', lastAt: null, message: '' })
+  const [today, setToday] = useState(todayStr)
 
   const stateRef = useRef(state)
   const revRef = useRef(0)
@@ -733,6 +753,16 @@ export function StoreProvider({ children }) {
   const aliveRef = useRef(true)
 
   useEffect(() => () => { aliveRef.current = false; clearTimeout(timerRef.current) }, [])
+
+  // 跨日自动重算：每分钟检查日期，逾期已成交项目自动补齐进度到 100%
+  useEffect(() => {
+    const id = window.setInterval(() => setToday(todayStr()), 60000)
+    return () => window.clearInterval(id)
+  }, [])
+  useEffect(() => {
+    const fixed = autoCompleteOverdueDeals(state, today)
+    if (fixed !== state) setState(fixed)
+  }, [state, today])
 
   // 上传：先读云端最新版本号再写，避免两台电脑各自从旧版本递增
   const pushCloud = useCallback(async () => {

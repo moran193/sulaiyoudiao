@@ -416,7 +416,8 @@ export function DashboardView({ onOpenProject, onNavigate }) {
   const projectColors = useMemo(() => buildProjectColors(projects), [projects])
   const [detail, setDetail] = useState(null)
 
-  const active = projects.filter(isBoardProject)
+  // 第二层「当前项目列表」：与首页成员项目统计同口径，进度 100% 视为完工不再列出
+  const active = projects.filter((p) => isBoardProject(p) && !isProgressComplete(p))
 
   const inMonth = stats.inMonthProjects
 
@@ -520,7 +521,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
         <StatCard label="已落地项目" value={landed.length} tone="amber" hint={`已成交 ${dealDone.length} 个 · 已完结 ${landed.length} 个`} onClick={() => setDetail('landed')} />
       </div>
 
-      <SectionTitle hint="仅列当前在跑项目 · 不含未成交 / 已完成">第二层 · 项目情况</SectionTitle>
+      <SectionTitle hint="仅列当前在跑项目 · 不含未成交 / 已完成 / 进度 100%">第二层 · 项目情况</SectionTitle>
       <Card
         title={`当前项目列表 · ${active.length} 个`}
         extra={<button className="btn btn-ghost btn-sm" onClick={() => onNavigate('projects')}>查看全部 →</button>}
