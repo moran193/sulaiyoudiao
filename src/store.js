@@ -10,7 +10,20 @@ const STORAGE_KEY = 'design-team-workbench-v1'
 export const PROJECT_TYPES = [
   { value: 'direct', label: '直接成交项目' },
   { value: 'pitch', label: '比稿项目' },
+  { value: 'lost', label: '未成交项目' },
 ]
+
+/* 项目类型统一显示：短标签（徽标）/ 长标签（下拉、导出）/ 徽标配色 / 分布条配色。
+   新增类型时只需在此登记，避免各视图硬编码三元表达式把未知类型显示成「比稿」。 */
+export const PROJECT_TYPE_META = {
+  direct: { short: '直接成交', long: '直接成交项目', badge: 'green', bar: '#00b42a' },
+  pitch: { short: '比稿', long: '比稿项目', badge: 'purple', bar: '#ffb400' },
+  lost: { short: '未成交', long: '未成交项目', badge: 'gray', bar: '#c9cdd4' },
+}
+const FALLBACK_PROJECT_TYPE = { short: '其他', long: '其他项目', badge: 'gray', bar: '#9fb0c4' }
+export const projectTypeMeta = (t) => PROJECT_TYPE_META[t] || FALLBACK_PROJECT_TYPE
+export const projectTypeLabel = (t, long = false) => projectTypeMeta(t)[long ? 'long' : 'short']
+export const projectTypeBadgeColor = (t) => projectTypeMeta(t).badge
 
 export const PROJECT_STATUS = ['未开始', '进行中', '待审核', '已完成', '已暂停', '已取消']
 export const PRIORITIES = ['高', '中', '低']
@@ -171,6 +184,24 @@ export function getStage(progress) {
 
 export function isActive(p) {
   return p.status !== '已完成' && p.status !== '已取消'
+}
+
+/* 「当前在跑工作」统一口径：未成交项目（类型 lost，即项目管理里显示为「未成交」的项目）
+   与已完成、已取消项目都不属于当前在跑的工作，一律不计入。
+   适用范围：首页看板（今日任务 / 当前项目列表 / 本周日历 / 成员项目统计）、
+   成员统计导航页、项目排期导航页。项目管理列表、月度统计、KPI 明细等仍按各自口径
+   展示全部项目，不受此函数影响。 */
+export function isBoardProject(p) {
+  if (!p) return false
+  if (p.status === '已完成' || p.status === '已取消') return false
+  if (p.type === 'lost') return false
+  return true
+}
+
+/* 进度满 100% 视为已完工：不参与「首页成员项目统计」「成员统计」「项目排期」展示。
+   仅按 progress 数值判断，不改写 status；空值 / 非数字按 0 处理（不排除）。 */
+export function isProgressComplete(p) {
+  return Number(p?.progress) >= 100
 }
 
 export function isOverdue(p, today = todayStr()) {

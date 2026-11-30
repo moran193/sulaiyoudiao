@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react'
 import {
   useStore, getMonthlyStats, getAlerts,
-  isActive, isOverdue, isDueSoon, todayStr, monthNow, formatMoney,
-  roleDisplayName, getDesignerIds, addDays, daysUntil
+  isBoardProject, isProgressComplete, isOverdue, isDueSoon, todayStr, monthNow, formatMoney,
+  roleDisplayName, getDesignerIds, addDays, daysUntil,
+  projectTypeLabel, projectTypeBadgeColor
 } from '../store.js'
 import {
   Card, StatCard, SectionTitle, Badge, StatusBadge, ProgressBar, DataTable, Modal, EmptyState,
@@ -24,11 +25,12 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
   const thisMonday = mondayOf(today)
   const [start, setStart] = useState(thisMonday)
 
-  // 与「今日任务」保持同一口径：仅显示刘琼设计师参与的项目（协作项目计入）
+  // 与「今日任务」保持同一口径：仅显示刘琼设计师参与的在跑项目
+  // （协作项目计入；未成交 / 已完成 / 已取消项目不计入）
   const liu = members.find((m) => m.name === '刘琼')
   const liuId = liu ? liu.id : 'M1'
   const liuProjects = useMemo(
-    () => projects.filter((p) => getDesignerIds(p).includes(liuId)),
+    () => projects.filter((p) => isBoardProject(p) && getDesignerIds(p).includes(liuId)),
     [projects, liuId]
   )
 
@@ -50,7 +52,7 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
   return (
     <Card
       title="本周日历"
-      subtitle={`${start} ~ ${addDays(start, 6)} · 今天 ${today} · 仅显示刘琼设计师参与的项目`}
+      subtitle={`${start} ~ ${addDays(start, 6)} · 今天 ${today} · 仅显示刘琼在跑项目（不含未成交 / 已完成）`}
       extra={
         <div className="hw-actions">
           <div className="btn-group">
@@ -98,7 +100,7 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
       </div>
 
       <div className="hw-weeklist">
-        <span className="hw-weeklist-label">本周刘琼参与项目清单 · 共 {weekProjects.length} 个</span>
+        <span className="hw-weeklist-label">本周刘琼在跑项目清单 · 共 {weekProjects.length} 个</span>
         <div className="hw-weeklist-chips">
           {weekProjects.length === 0
             ? <span className="muted">本周暂无刘琼参与的项目安排</span>
@@ -118,22 +120,23 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
               })}
         </div>
       </div>
-      <p className="hw-note">仅显示刘琼设计师参与的项目（协作项目计入）·「始」为当天开始、「止」为当天截止 · 已取消项目不计入 · 点击任意项目可查看详情</p>
+      <p className="hw-note">仅显示刘琼设计师参与的项目（协作项目计入）· 未成交、已完成、已取消项目不计入 ·「始」为当天开始、「止」为当天截止 · 点击任意项目可查看详情</p>
     </Card>
   )
 }
 
-// 首页 · 今日任务：仅显示刘琼设计师参与的项目，基于真实日期与状态派生
+// 首页 · 今日任务：仅显示刘琼设计师参与的项目；不含未成交 / 已完成 / 已取消
 function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate }) {
   const liu = members.find((m) => m.name === '刘琼')
   const liuId = liu ? liu.id : 'M1'
   const liuProjects = useMemo(
-    () => projects.filter((p) => getDesignerIds(p).includes(liuId)),
+    () => projects.filter((p) => isBoardProject(p) && getDesignerIds(p).includes(liuId)),
     [projects, liuId]
   )
 
   const groups = useMemo(() => {
-    const active = liuProjects.filter((p) => p.status !== '已完成' && p.status !== '已取消')
+    // liuProjects 已按统一口径排除未成交 / 已完成 / 已取消项目
+    const active = liuProjects
     const overdue = [], due = [], starting = [], working = []
     active.forEach((p) => {
       if (isOverdue(p, today)) overdue.push(p)
@@ -197,7 +200,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
             </div>
           ))}
 
-      <p className="ht-note">口径：仅统计刘琼作为设计师参与的项目（协作项目计入）；排除已完成 / 已取消；按「逾期 → 临期交付 → 今日启动 → 进行中」归类，同一项目只出现一次。点击条目可查看项目详情。</p>
+      <p className="ht-note">口径：仅统计刘琼作为设计师参与的项目（协作项目计入）；排除未成交项目 / 已完成 / 已取消；按「逾期 → 临期交付 → 今日启动 → 进行中」归类，同一项目只出现一次。点击条目可查看项目详情。</p>
     </Card>
   )
 }
@@ -358,7 +361,7 @@ function TodoCard() {
 
 // 首页 · 成员项目统计（简约行式）：只列出每位设计师参与的项目，不展示进度等明细
 function MemberProjectBrief({ projects, members, onOpenProject, projectColors }) {
-  const active = projects.filter((p) => p.status !== '已取消')
+  const active = projects.filter((p) => isBoardProject(p) && !isProgressComplete(p))
   const rows = members.map((m) => ({
     m,
     ps: active.filter((p) => getDesignerIds(p).includes(m.id)),
@@ -398,7 +401,7 @@ function MemberProjectBrief({ projects, members, onOpenProject, projectColors })
           </div>
         ))}
       </div>
-      <p className="mpb-note">口径：排除已取消项目；多人协作项目计入每位参与设计师。</p>
+      <p className="mpb-note">口径：排除未成交、已完成、已取消及进度 100% 的项目；多人协作项目计入每位参与设计师。</p>
     </div>
   )
 }
@@ -413,7 +416,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
   const projectColors = useMemo(() => buildProjectColors(projects), [projects])
   const [detail, setDetail] = useState(null)
 
-  const active = projects.filter(isActive)
+  const active = projects.filter(isBoardProject)
 
   const inMonth = stats.inMonthProjects
 
@@ -427,7 +430,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
 
   const projectColumns = [
     { title: '项目名称', key: 'name', render: (p) => <b>{p.name}</b> },
-    { title: '类型', render: (p) => <Badge color={p.type === 'direct' ? 'green' : 'purple'} dot={false}>{p.type === 'direct' ? '直接成交' : '比稿'}</Badge> },
+    { title: '类型', render: (p) => <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge> },
     { title: '进度', key: 'progress', render: (p) => <ProgressBar value={p.progress} /> },
     { title: '负责人', render: (p) => roleDisplayName(p, 'lead', members) },
     { title: '开始', key: 'startDate' },
@@ -437,7 +440,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
   // 每个核心指标对应的项目清单与统计口径，点击卡片后在弹窗中展示
   const detailBaseCols = [
     { title: '项目名称', key: 'name', render: (p) => <b>{p.name}</b> },
-    { title: '类型', render: (p) => <Badge color={p.type === 'direct' ? 'green' : 'purple'} dot={false}>{p.type === 'direct' ? '直接成交' : '比稿'}</Badge> },
+    { title: '类型', render: (p) => <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge> },
     { title: '状态', render: (p) => <StatusBadge status={p.status} /> },
     { title: '周期', render: (p) => `${p.startDate || '—'} ~ ${p.endDate || '—'}` },
     { title: '负责人', render: (p) => roleDisplayName(p, 'lead', members) },
@@ -517,7 +520,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
         <StatCard label="已落地项目" value={landed.length} tone="amber" hint={`已成交 ${dealDone.length} 个 · 已完结 ${landed.length} 个`} onClick={() => setDetail('landed')} />
       </div>
 
-      <SectionTitle>第二层 · 项目情况</SectionTitle>
+      <SectionTitle hint="仅列当前在跑项目 · 不含未成交 / 已完成">第二层 · 项目情况</SectionTitle>
       <Card
         title={`当前项目列表 · ${active.length} 个`}
         extra={<button className="btn btn-ghost btn-sm" onClick={() => onNavigate('projects')}>查看全部 →</button>}
@@ -533,7 +536,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
 
       <Card
         title="成员项目统计"
-        subtitle="按设计师列出各自参与的项目 · 点击项目名可查看详情"
+        subtitle="按设计师列出各自参与的项目 · 不含进度 100% 项目 · 点击项目名可查看详情"
         extra={<button className="btn btn-ghost btn-sm" onClick={() => onNavigate('memberStats')}>查看全部 →</button>}
       >
         <MemberProjectBrief projects={projects} members={members} onOpenProject={onOpenProject} projectColors={projectColors} />

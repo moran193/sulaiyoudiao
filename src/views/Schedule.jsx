@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useEffect } from 'react'
 import {
-  useStore, PROJECT_TYPES, PROJECT_STATUS, MEMBER_STATUS,
+  useStore, PROJECT_TYPES, PROJECT_STATUS, MEMBER_STATUS, isBoardProject, isProgressComplete,
   isOverdue, isDueSoon, daysUntil, todayStr, monthNow, monthBounds,
-  formatDate, formatMoney, addDays, roleDisplayName, getDesignerIds
+  formatDate, formatMoney, addDays, roleDisplayName, getDesignerIds,
+  projectTypeLabel, projectTypeBadgeColor
 } from '../store.js'
 import { Card, Badge, StatusBadge, EmptyState, Field, Input, Select, FilterBar, FilterItem, SectionTitle, ProgressBar } from '../components.jsx'
 
@@ -80,6 +81,10 @@ export function ScheduleView({ onOpenProject }) {
   const [filters, setFilters] = useState({ member: '', role: '', type: '', status: '' })
 
   const filtered = useMemo(() => projects.filter((p) => {
+    // 与首页看板 / 成员统计同一口径：未成交、已完成、已取消及进度 100% 的项目
+    // 均不进入排期视图（月历 / 周历 / 甘特图 / 色标 / 当日完整项目）
+    if (!isBoardProject(p)) return false
+    if (isProgressComplete(p)) return false
     if (filters.type && p.type !== filters.type) return false
     if (filters.status && p.status !== filters.status) return false
     if (filters.role === 'designer' && getDesignerIds(p).length === 0) return false
@@ -130,7 +135,7 @@ export function ScheduleView({ onOpenProject }) {
       <div className="page-head">
         <div>
           <h1>项目排期</h1>
-          <p>月度日历、周度日历与甘特图共用同一项目数据 · 修改项目时间后自动联动</p>
+          <p>月度日历、周度日历与甘特图共用同一项目数据 · 未成交 / 已完成 / 已取消 / 进度 100% 的项目不显示 · 修改项目时间后自动联动</p>
         </div>
       </div>
 
@@ -245,7 +250,7 @@ function DayDetailPanel({ ds, projects, members, projectColors, today, onOpenPro
                   <div className="day-project-main">
                     <div className="day-project-top">
                       <b className="day-project-name">{p.name}</b>
-                      <Badge color={p.type === 'direct' ? 'green' : 'purple'} dot={false}>{p.type === 'direct' ? '直接成交' : '比稿'}</Badge>
+                      <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge>
                       <StatusBadge status={p.status} />
                       {overdue && <Badge color="red" dot={false}>⚠️ 已逾期</Badge>}
                       {soon && <Badge color="amber" dot={false}>临期</Badge>}

@@ -1,12 +1,13 @@
 import React, { useMemo, useState, useEffect } from 'react'
 import {
-  useStore, PROJECT_TYPES, PROJECT_STATUS, PRIORITIES, DEAL_STATUS, PAYMENT_STATUS,
+  useStore, PROJECT_TYPES, PRIORITIES, DEAL_STATUS, PAYMENT_STATUS,
   PITCH_RESULTS, ROLE_KEYS, ROLE_LABELS, STATUS_COLORS, getStage,
   isOverdue, isDueSoon, daysUntil, todayStr, monthNow, formatMoney,
-  getRoleMismatch, getMissingRoles, roleDisplayName, exportCSV, getDesignerIds
+  getRoleMismatch, getMissingRoles, roleDisplayName, exportCSV, getDesignerIds,
+  projectTypeLabel, projectTypeBadgeColor, projectTypeMeta
 } from '../store.js'
 import {
-  Card, Badge, StatusBadge, PriorityBadge, ProgressBar, EmptyState, Field, Input,
+  Card, Badge, PriorityBadge, ProgressBar, EmptyState, Field, Input,
   Select, Textarea, Modal, ConfirmDialog, DataTable, FilterBar, FilterItem, SectionTitle
 } from '../components.jsx'
 
@@ -86,8 +87,7 @@ function ProjectCard({ project: p, color, members, onOpen }) {
           <h3 title={p.name}>{p.name}</h3>
           <div className="pc-meta"><span className="mono">{p.id}</span>{p.client && <span>· {p.client}</span>}</div>
           <div className="pc-tags">
-            <Badge color={p.type === 'direct' ? 'green' : 'purple'} dot={false}>{p.type === 'direct' ? '直接成交' : '比稿'}</Badge>
-            <StatusBadge status={p.status} />
+            <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge>
             {p.priority === '高' && <Badge color="red" dot={false}>高优先级</Badge>}
           </div>
         </div>
@@ -137,7 +137,7 @@ function emptyProject(id) {
 export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
   const { state, generateProjectId, addProject, updateProject, deleteProject } = useStore()
   const { projects, members, leaders, planners, executors } = state
-  const [filters, setFilters] = useState({ month: '', type: '', lead: '', designer: '', planner: '', executor: '', status: '' })
+  const [filters, setFilters] = useState({ month: '', type: '', lead: '', designer: '', planner: '', executor: '' })
   const [editing, setEditing] = useState(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState(null)
@@ -175,7 +175,6 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
       if (!p.startDate || !p.endDate || p.startDate > last || p.endDate < `${ym}-01`) return false
     }
     if (filters.type && p.type !== filters.type) return false
-    if (filters.status && p.status !== filters.status) return false
     if (filters.lead && p.lead !== filters.lead) return false
     if (filters.designer && !getDesignerIds(p).includes(filters.designer)) return false
     if (filters.planner && p.planner !== filters.planner) return false
@@ -193,21 +192,26 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
     return String(b.endDate || '').localeCompare(String(a.endDate || ''))
   }), [filtered, sortBy])
 
-  // 状态分布数据：用于图形化概览
-  const statusStats = useMemo(() => PROJECT_STATUS.map((s) => ({
-    label: s,
-    value: filtered.filter((p) => p.status === s).length,
-    color: { '未开始': '#9fb0c4', '进行中': '#4a90e2', '待审核': '#eda75f', '已完成': '#5fb87e', '已暂停': '#eda75f', '已取消': '#e27593' }[s],
-  })).filter((x) => x.value > 0), [filtered])
+  // 类型分布数据：用于图形化概览（直接成交 / 比稿 / 未成交）
+  const typeStats = useMemo(() => {
+    const rows = PROJECT_TYPES.map((t) => ({
+      label: projectTypeLabel(t.value),
+      value: filtered.filter((p) => p.type === t.value).length,
+      color: projectTypeMeta(t.value).bar,
+    }))
+    const known = new Set(PROJECT_TYPES.map((t) => t.value))
+    const other = filtered.filter((p) => !known.has(p.type)).length
+    if (other) rows.push({ label: '其他', value: other, color: projectTypeMeta('unknown').bar })
+    return rows.filter((x) => x.value > 0)
+  }, [filtered])
 
   const columns = [
     { title: '编号', key: 'id', sortable: true, render: (p) => <span className="mono">{p.id}</span> },
     { title: '项目名称', key: 'name', sortable: true, render: (p) => <b>{p.name}</b> },
-    { title: '类型', render: (p) => <Badge color={p.type === 'direct' ? 'green' : 'purple'}>{p.type === 'direct' ? '直接成交' : '比稿'}</Badge> },
+    { title: '类型', render: (p) => <Badge color={projectTypeBadgeColor(p.type)}>{projectTypeLabel(p.type)}</Badge> },
     { title: '负责人', render: (p) => roleDisplayName(p, 'lead', members) },
     { title: '开始', key: 'startDate', sortable: true },
     { title: '结束', key: 'endDate', sortable: true, render: (p) => <span className={isOverdue(p) ? 'text-danger' : isDueSoon(p) ? 'text-amber' : ''}>{p.endDate || '—'}</span> },
-    { title: '状态', render: (p) => <StatusBadge status={p.status} /> },
     { title: '进度', key: 'progress', sortable: true, render: (p) => <ProgressBar value={p.progress} /> },
     { title: '成交金额', key: 'dealAmount', sortable: true, render: (p) => p.dealStatus === '已成交' ? formatMoney(p.dealAmount) : <span className="muted">—</span> },
   ]
@@ -238,12 +242,12 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
   const handleExport = () => {
     const rows = filtered.map((p) => ({
       项目编号: p.id, 项目名称: p.name, 客户名称: p.client,
-      项目类型: p.type === 'direct' ? '直接成交项目' : '比稿项目',
+      项目类型: projectTypeLabel(p.type, true),
       项目负责人: roleDisplayName(p, 'lead', members),
       设计师: roleDisplayName(p, 'designer', members),
       策划: roleDisplayName(p, 'planner', members),
       执行: roleDisplayName(p, 'executor', members),
-      开始日期: p.startDate, 结束日期: p.endDate, 状态: p.status,
+      开始日期: p.startDate, 结束日期: p.endDate,
       进度: `${p.progress}%`, 成交状态: p.dealStatus,
       实际成交金额: p.dealStatus === '已成交' ? p.dealAmount : 0,
       成交日期: p.dealDate, 比稿结果: p.type === 'pitch' ? p.pitchResult : '',
@@ -272,10 +276,10 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
           <small>个项目</small>
         </div>
         <div className="overview-item overview-status">
-          <span>状态分布</span>
+          <span>类型分布</span>
           <div className="status-bars">
-            {statusStats.length === 0 && <em className="muted">暂无数据</em>}
-            {statusStats.map((s) => (
+            {typeStats.length === 0 && <em className="muted">暂无数据</em>}
+            {typeStats.map((s) => (
               <div className="status-seg" key={s.label} title={`${s.label} ${s.value} 个`} style={{ flex: s.value, background: s.color }}>
                 <span>{s.label} {s.value}</span>
               </div>
@@ -301,7 +305,6 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
           <FilterBar>
             <FilterItem label="月份"><Input type="month" value={filters.month} onChange={(e) => setFilters({ ...filters, month: e.target.value })} /></FilterItem>
             <FilterItem label="类型"><Select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} options={[{ value: '', label: '全部' }, ...PROJECT_TYPES]} /></FilterItem>
-            <FilterItem label="状态"><Select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} options={[{ value: '', label: '全部' }, ...PROJECT_STATUS]} /></FilterItem>
             <FilterItem label="负责人"><Select value={filters.lead} onChange={(e) => setFilters({ ...filters, lead: e.target.value })} options={nameFilterOptions(leaders)} /></FilterItem>
             <FilterItem label="设计师"><Select value={filters.designer} onChange={(e) => setFilters({ ...filters, designer: e.target.value })} options={designerFilterOptions} /></FilterItem>
             <FilterItem label="策划"><Select value={filters.planner} onChange={(e) => setFilters({ ...filters, planner: e.target.value })} options={nameFilterOptions(planners)} /></FilterItem>
@@ -449,7 +452,6 @@ function ProjectFormModal({ project, isNew, members, leaders, planners, executor
         <Field label="开始日期"><Input type="date" value={form.startDate} onChange={(e) => set('startDate', e.target.value)} /></Field>
         <Field label="结束日期"><Input type="date" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} /></Field>
         <Field label="创建日期"><Input type="date" value={form.createdDate} onChange={(e) => set('createdDate', e.target.value)} /></Field>
-        <Field label="项目状态"><Select value={form.status} onChange={(e) => set('status', e.target.value)} options={PROJECT_STATUS} /></Field>
         <Field label="项目优先级"><Select value={form.priority} onChange={(e) => set('priority', e.target.value)} options={PRIORITIES} /></Field>
         <Field label="完成进度 (%)"><Input type="number" min="0" max="100" value={form.progress} onChange={(e) => set('progress', e.target.value)} /></Field>
         <Field label="需求描述" wide><Textarea value={form.requirement} onChange={(e) => set('requirement', e.target.value)} placeholder="项目需求与交付内容" /></Field>
@@ -552,7 +554,7 @@ export function ProjectDetailView({ projectId, onBack, onEdit }) {
         <div>
           <button className="btn btn-ghost btn-sm back-btn" onClick={onBack}>← 返回项目列表</button>
           <h1>{project.name}</h1>
-          <p><span className="mono">{project.id}</span> · {project.client || '未填写客户'} · {project.type === 'direct' ? '直接成交项目' : '比稿项目'}</p>
+          <p><span className="mono">{project.id}</span> · {project.client || '未填写客户'} · {projectTypeLabel(project.type, true)}</p>
         </div>
         <div className="head-actions">
           <button className="btn btn-outline" onClick={() => setConfirmDelete(true)}>删除</button>
@@ -602,7 +604,6 @@ export function ProjectDetailView({ projectId, onBack, onEdit }) {
         <Card title="执行信息">
           <div className="detail-list">
             <div><span>项目负责人</span><b>{nameOf('lead')}</b></div>
-            <div><span>状态</span><b>{project.status}</b></div>
           </div>
         </Card>
       </div>

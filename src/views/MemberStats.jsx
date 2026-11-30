@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react'
-import { useStore, PROJECT_TYPES, PROJECT_STATUS, getDesignerIds } from '../store.js'
+import { useStore, PROJECT_TYPES, PROJECT_STATUS, getDesignerIds, isBoardProject, isProgressComplete } from '../store.js'
 import { Card, EmptyState, FilterBar, FilterItem, Select, BarChart, PieChart } from '../components.jsx'
 import { PROJECT_PALETTE, buildProjectColors } from './Schedule.jsx'
 
 // 成员项目统计：由「项目排期」迁移至本页最上方；仅列出各自参与的项目，不展示进度等明细
 function MemberProjectStats({ projects, members, onOpenProject, projectColors }) {
-  const active = projects.filter((p) => p.status !== '已取消')
+  const active = projects.filter((p) => isBoardProject(p) && !isProgressComplete(p))
   const rows = members.map((m) => ({
     m,
     ps: active.filter((p) => getDesignerIds(p).includes(m.id)),
@@ -46,20 +46,21 @@ function MemberProjectStats({ projects, members, onOpenProject, projectColors })
           </div>
         ))}
       </div>
-      <p className="mps-note">统计口径：排除已取消项目；协作项目计入每位参与设计师。点击项目条目可查看详情。</p>
+      <p className="mps-note">统计口径：排除未成交、已完成、已取消及进度 100% 的项目；协作项目计入每位参与设计师。点击项目条目可查看详情。</p>
     </div>
   )
 }
 
 // 设计师项目分布 / 参与占比：同样由「项目排期」迁移而来
 function DesignerProjectCharts({ projects, members }) {
-  const active = projects.filter((p) => p.status !== '已取消')
+  const active = projects.filter((p) => isBoardProject(p) && !isProgressComplete(p))
   const rows = useMemo(() => members.map((m) => {
     const participated = active.filter((p) => getDesignerIds(p).includes(m.id))
-    // 三类互斥：未成交优先判定，其余按来源分为比稿与直接成交
-    const lost = participated.filter((p) => p.dealStatus === '未成交')
-    const pitch = participated.filter((p) => p.dealStatus !== '未成交' && p.type === 'pitch')
-    const direct = participated.filter((p) => p.dealStatus !== '未成交' && p.type !== 'pitch')
+    // 三类互斥：类型为「未成交项目」或成交状态为「未成交」优先判定，其余按类型分为比稿与直接成交
+    const isLost = (p) => p.type === 'lost' || p.dealStatus === '未成交'
+    const lost = participated.filter(isLost)
+    const pitch = participated.filter((p) => !isLost(p) && p.type === 'pitch')
+    const direct = participated.filter((p) => !isLost(p) && p.type !== 'pitch')
     return {
       ...m,
       label: m.name,
@@ -114,6 +115,8 @@ export function MemberStatsView({ onOpenProject }) {
   ]
 
   const filtered = useMemo(() => projects.filter((p) => {
+    // 与首页看板同一口径：未成交 / 已完成 / 已取消 / 进度 100% 项目不参与成员统计
+    if (!isBoardProject(p) || isProgressComplete(p)) return false
     if (filters.type && p.type !== filters.type) return false
     if (filters.status && p.status !== filters.status) return false
     if (filters.member && !getDesignerIds(p).includes(filters.member)) return false
@@ -131,11 +134,11 @@ export function MemberStatsView({ onOpenProject }) {
         </div>
       </div>
 
-      <Card title="成员项目统计" subtitle="按设计师维度列出各自参与的项目 · 随筛选联动">
+      <Card title="成员项目统计" subtitle="按设计师维度列出各自参与的项目 · 不含未成交 / 已完成 / 进度 100% · 随筛选联动">
         <MemberProjectStats projects={filtered} members={members} onOpenProject={onOpenProject} projectColors={projectColors} />
       </Card>
 
-      <Card title="筛选" subtitle="对上方清单与下方图表同时生效" extra={
+      <Card title="筛选" subtitle="对上方清单与下方图表同时生效 · 未成交 / 已完成 / 进度 100% 项目不参与统计" extra={
         <FilterBar>
           <FilterItem label="设计师"><Select value={filters.member} onChange={(e) => setFilters({ ...filters, member: e.target.value })} options={memberOptions} /></FilterItem>
           <FilterItem label="类型"><Select value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} options={[{ value: '', label: '全部类型' }, ...PROJECT_TYPES]} /></FilterItem>

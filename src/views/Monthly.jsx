@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import {
   useStore, getMonthlyStats, monthNow, monthBounds, PROJECT_TYPES, PROJECT_STATUS,
-  formatMoney, exportCSV, roleDisplayName, getDesignerIds
+  formatMoney, exportCSV, roleDisplayName, getDesignerIds,
+  projectTypeLabel, projectTypeBadgeColor
 } from '../store.js'
 import {
   Card, StatCard, SectionTitle, Badge, StatusBadge, ProgressBar, EmptyState,
@@ -34,7 +35,7 @@ export function MonthlyView() {
   const exportDetail = () => {
     exportCSV(filteredDetail.map((p) => ({
       项目编号: p.id, 项目名称: p.name,
-      项目类型: p.type === 'direct' ? '直接成交项目' : '比稿项目',
+      项目类型: projectTypeLabel(p.type, true),
       项目负责人: nameOf(p, 'lead'), 设计师: nameOf(p, 'designer'), 策划: nameOf(p, 'planner'), 执行: nameOf(p, 'executor'),
       开始日期: p.startDate, 结束日期: p.endDate, 状态: p.status, 完成进度: `${p.progress}%`,
       实际成交金额: p.dealStatus === '已成交' ? p.dealAmount : 0,
@@ -44,7 +45,7 @@ export function MonthlyView() {
   const detailColumns = [
     { title: '编号', key: 'id', sortable: true, render: (p) => <span className="mono">{p.id}</span> },
     { title: '项目名称', key: 'name', sortable: true, render: (p) => <b>{p.name}</b> },
-    { title: '类型', render: (p) => <Badge color={p.type === 'direct' ? 'green' : 'purple'}>{p.type === 'direct' ? '直接成交' : '比稿'}</Badge> },
+    { title: '类型', render: (p) => <Badge color={projectTypeBadgeColor(p.type)}>{projectTypeLabel(p.type)}</Badge> },
     { title: '负责人', render: (p) => nameOf(p, 'lead') },
     { title: '设计师', render: (p) => nameOf(p, 'designer') },
     { title: '策划', render: (p) => nameOf(p, 'planner') },
@@ -110,7 +111,7 @@ export function MonthlyView() {
             columns={[
               { title: '编号', key: 'id', render: (p) => <span className="mono">{p.id}</span> },
               { title: '项目名称', key: 'name', render: (p) => <b>{p.name}</b> },
-              { title: '来源', render: (p) => <Badge color={p.type === 'direct' ? 'green' : 'purple'}>{p.type === 'direct' ? '直接成交' : '比稿中标'}</Badge> },
+              { title: '来源', render: (p) => <Badge color={projectTypeBadgeColor(p.type)}>{p.type === 'pitch' ? '比稿中标' : projectTypeLabel(p.type)}</Badge> },
               { title: '负责人', render: (p) => nameOf(p, 'lead') },
               { title: '成交日期', key: 'dealDate' },
               { title: '成交金额', key: 'dealAmount', render: (p) => <b className="text-green">{formatMoney(p.dealAmount)}</b> },
