@@ -43,7 +43,7 @@ export function ResourcesView({ onOpenMember }) {
       <div className="page-head">
         <div>
           <h1>团队资源调配</h1>
-          <p>以 6 位成员为维度分析工作分配 · 负荷综合优先级、任务数量与预计投入时间</p>
+          <p>以团队成员为维度分析工作分配 · 负荷综合优先级、任务数量与预计投入时间</p>
         </div>
       </div>
 

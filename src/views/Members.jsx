@@ -26,11 +26,11 @@ export function MembersView({ onOpenMember }) {
       <div className="page-head">
         <div>
           <h1>团队成员</h1>
-          <p>6 位固定成员档案 · 固定岗位由管理者配置，系统不会自动修改或分配岗位</p>
+          <p>成员档案 · 固定岗位由管理者配置，系统不会自动修改或分配岗位</p>
         </div>
         <div className="head-actions">
-          <Badge color={configured === 6 ? 'green' : 'amber'}>
-            岗位已配置 {configured}/6
+          <Badge color={members.length > 0 && configured === members.length ? 'green' : 'amber'}>
+            岗位已配置 {configured}/{members.length}
           </Badge>
         </div>
       </div>
@@ -95,7 +95,7 @@ export function MembersView({ onOpenMember }) {
         </div>
       </Card>
 
-      <Card title="独立工种名录" subtitle="负责人 / 策划 / 执行仅记录姓名，不纳入 6 位成员档案、工作负荷或任何统计 · 可在「数据管理」中编辑">
+      <Card title="独立工种名录" subtitle="负责人 / 策划 / 执行仅记录姓名，不纳入成员档案、工作负荷或任何统计 · 可在「数据管理」中编辑">
         <div className="roster-groups">
           {[
             { label: '负责人', tag: '负', list: leaders },

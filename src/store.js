@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { fetchCloudState, saveCloudState, isValidState } from './cloud.js'
+import { fetchCloudState, saveCloudState, isValidState, CLOUD_SYNC_ENABLED } from './cloud.js'
 
 /* ============================================================
    常量定义
    ============================================================ */
 
-const STORAGE_KEY = 'design-team-workbench-v1'
+// 公开版使用独立 localStorage 键：所有访客（含曾访问过旧版的人）都从空白工作台开始，
+// 不会读到旧版本地缓存里的项目与名单。
+const STORAGE_KEY = 'sulaiyoudiao-public-v1'
+const LEGACY_STORAGE_KEY = 'design-team-workbench-v1'
 
 export const PROJECT_TYPES = [
   { value: 'direct', label: '直接成交项目' },
@@ -32,10 +35,10 @@ export const PAYMENT_STATUS = ['未回款', '部分回款', '已全部回款']
 export const PITCH_RESULTS = ['比稿进行中', '已中标', '未中标', '已放弃']
 export const MEMBER_STATUS = ['在岗', '休假', '暂停分配']
 
-export const DEFAULT_PLANNERS = ['陈偲韵', '李舒婷', '余颖']
+export const DEFAULT_PLANNERS = []
 // 负责人、策划、执行均为独立工种名录：仅记录姓名，不参与成员档案与任何统计
-export const DEFAULT_LEADERS = ['肖镇逵', '陈明生', '邢益铭', '林丹雄', '盛玲玲']
-export const DEFAULT_EXECUTORS = ['邱文浩', '毛志旭', '林扬濠']
+export const DEFAULT_LEADERS = []
+export const DEFAULT_EXECUTORS = []
 
 export const ROLE_KEYS = ['lead', 'designer', 'planner', 'executor']
 export const ROLE_LABELS = {
@@ -44,7 +47,7 @@ export const ROLE_LABELS = {
   planner: '策划',
   executor: '执行',
 }
-// 仅设计师与 6 位成员档案关联并计入统计；负责人/策划/执行为独立工种的人名记录
+// 仅设计师与成员档案关联并计入统计；负责人/策划/执行为独立工种的人名记录
 export const EXPECTED_ROLE = {
   designer: '设计师',
 }
@@ -242,7 +245,7 @@ export function getDesignerIds(p) {
 }
 
 export function getInvolvedMembers(p) {
-  // 仅设计师属于 6 位成员档案并计入负荷统计；负责人/策划/执行为人名记录
+  // 仅设计师属于成员档案并计入负荷统计；负责人/策划/执行为人名记录
   return getDesignerIds(p).filter((id) => /^M\d+$/.test(id))
 }
 
@@ -551,29 +554,13 @@ export function getAlerts(state, today = todayStr()) {
    默认数据与持久化
    ============================================================ */
 
-const REAL_MEMBERS = [
-  { name: '刘琼', role: '设计师' },
-  { name: '冯嘉灵', role: '设计师' },
-  { name: '曾少练', role: '设计师' },
-  { name: '刘佳胜', role: '设计师' },
-  { name: '李福文', role: '设计师' },
-  { name: '杨贵玲', role: '设计师' },
-]
+const REAL_MEMBERS = []
 
 const LEGACY_NAMES = ['成员1', '成员2', '成员3', '成员4', '成员5', '成员6']
 
-// 预置的 8 个真实项目：部署到公网后，所有新访客打开链接即可看到同一份初始数据。
-// 已在自己浏览器录入过数据的访客不会被覆盖（仅在尚未初始化且项目为空时注入）。
-const SEED_PROJECTS = [
-  { id: 'P20261125-008', name: '白云雅高美爵酒店 开业', client: '白云雅高美爵酒店', type: 'direct', startDate: '2026-11-03', endDate: '2026-11-29', createdDate: '2026-11-25', status: '进行中', priority: '中', progress: 80, requirement: '', note: '', lead: '肖长杰', designerIds: ['M2', 'M6'], designer: 'M2', planner: '陈偲韵', executor: '林扬濠', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '2026-11-11', dealStatus: '已成交', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-007', name: '米果年会', client: '米果', type: 'pitch', startDate: '2026-11-09', endDate: '2027-01-22', createdDate: '2026-11-25', status: '进行中', priority: '中', progress: 0, requirement: '', note: '', lead: '肖镇逵', designerIds: ['M3', 'M4'], designer: 'M3', planner: '李舒婷', executor: '邱文浩', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '', dealStatus: '待确认', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-006', name: '旗锋货运&香格里拉', client: '旗锋货运', type: 'direct', startDate: '2026-11-09', endDate: '2026-12-05', createdDate: '2026-11-25', status: '未开始', priority: '中', progress: 90, requirement: '', note: '', lead: '邢益铭', designerIds: ['M3', 'M5'], designer: 'M3', planner: '李舒婷', executor: '邱文浩', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '2026-11-25', dealStatus: '已成交', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-005', name: '广西商务厅&东方宾馆', client: '广西商务厅', type: 'direct', startDate: '2026-11-17', endDate: '2026-12-02', createdDate: '2026-11-25', status: '进行中', priority: '中', progress: 0, requirement: '', note: '', lead: '肖镇逵', designerIds: ['M2'], designer: 'M2', planner: '', executor: '林扬濠', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '2026-11-17', dealStatus: '已成交', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-004', name: '康怡年会', client: '康怡雪糕', type: 'pitch', startDate: '2026-10-25', endDate: '2026-12-15', createdDate: '2026-11-25', status: '进行中', priority: '中', progress: 30, requirement: '', note: '第一轮比稿已提交', lead: '陈明生', designerIds: ['M1', 'M3', 'M5'], designer: 'M1', planner: '陈偲韵', executor: '林扬濠', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '', dealStatus: '待确认', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-003', name: '拉芳&杭州', client: '拉芳', type: 'direct', startDate: '2026-11-04', endDate: '2026-12-05', createdDate: '2026-11-25', status: '进行中', priority: '高', progress: 80, requirement: '', note: '基本定稿，出下单文件中', lead: '罗敏仪', designerIds: ['M2', 'M6'], designer: 'M2', planner: '李舒婷', executor: '毛志旭', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '2026-11-04', dealStatus: '已成交', paymentStatus: '部分回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '2026-12-05', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-002', name: '蒙娜丽莎瓷砖2027营销峰会', client: '蒙娜丽莎瓷砖', type: 'pitch', startDate: '2026-11-19', endDate: '2027-01-04', createdDate: '2026-11-25', status: '进行中', priority: '中', progress: 0, requirement: '', note: '第一轮方案已提交，比价中', lead: '林丹雄', designerIds: ['M1', 'M5'], designer: 'M1', planner: '陈偲韵', executor: '邱文浩', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '', dealStatus: '未成交', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-  { id: 'P20261125-001', name: '黄埔南方电网', client: '南方电网', type: 'direct', startDate: '2026-11-25', endDate: '2026-12-08', createdDate: '2026-11-25', status: '进行中', priority: '高', progress: 0, requirement: '', note: '', lead: '盛玲玲', designerIds: ['M1', 'M3', 'M6'], designer: 'M1', planner: '陈偲韵', executor: '邱文浩', crossRoleApproved: false, budget: 0, quote: 0, dealAmount: 0, dealDate: '2026-11-25', dealStatus: '已成交', paymentStatus: '未回款', paidAmount: 0, pitchResult: '比稿进行中', nextStep: '', actualCompleteDate: '', issue: '', delayRisk: '否', estimatedHours: 40, taskCount: 0 },
-]
+// 公开版不预置任何项目：所有访客打开链接都是空白工作台。
+// 如需初始数据，请使用「导入数据」载入备份。
+const SEED_PROJECTS = []
 
 function makeSeedProjects() {
   return SEED_PROJECTS.map((p) => ({ ...p, designerIds: [...p.designerIds] }))
@@ -590,8 +577,8 @@ function makeMembers() {
   }))
 }
 
-/* 加班时长数据：仅记录刘琼设计师；records 为加班记录，comp 为调休记录，
-   baseHours 为「手动调整总加班时长」的差额（可为负），随全量 state 云端同步。
+/* 加班时长数据：records 为加班记录，comp 为调休记录，
+   baseHours 为「手动调整总加班时长」的差额（可为负），随全量 state 一起本机保存。
    总加班时长 = 加班记录合计 + baseHours。 */
 export function normalizeOvertime(v) {
   const o = v && typeof v === 'object' ? v : {}
@@ -627,9 +614,11 @@ function defaultState() {
 }
 
 function migrateMembers(members) {
+  if (REAL_MEMBERS.length === 0) return members
   return members.map((m, i) => {
-    if (m.id === `M${i + 1}` && (m.name === LEGACY_NAMES[i] || !m.name)) {
-      return { ...m, name: REAL_MEMBERS[i].name, role: '设计师' }
+    const real = REAL_MEMBERS[i]
+    if (real && m.id === `M${i + 1}` && (m.name === LEGACY_NAMES[i] || !m.name)) {
+      return { ...m, name: real.name, role: '设计师' }
     }
     return m
   })
@@ -637,12 +626,14 @@ function migrateMembers(members) {
 
 function loadState() {
   try {
+    // 公开版：清除旧版本地缓存（含真实项目与名单），确保任何人打开都是空白工作台
+    try { localStorage.removeItem(LEGACY_STORAGE_KEY) } catch {}
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw)
     if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.projects)) return defaultState()
-    // 确保 6 位成员存在
-    let members = parsed.members.length === 6 ? parsed.members : makeMembers()
+    // 成员档案允许为空（公开版初始无名单），不再强制补齐为固定人数
+    let members = Array.isArray(parsed.members) ? parsed.members : makeMembers()
     // 一次性迁移：仅替换仍为默认姓名/岗位的成员，保留项目数据、成员 ID 与其他字段
     if (!parsed.memberNamesMigrated) {
       members = migrateMembers(members)
@@ -739,7 +730,7 @@ function friendlySyncError(e) {
 
 export function StoreProvider({ children }) {
   const [state, setState] = useState(loadState)
-  const [sync, setSync] = useState({ status: 'connecting', lastAt: null, message: '' })
+  const [sync, setSync] = useState({ status: 'offline', lastAt: null, message: '公开版 · 数据仅保存在本机浏览器' })
   const [today, setToday] = useState(todayStr)
 
   const stateRef = useRef(state)
@@ -766,6 +757,7 @@ export function StoreProvider({ children }) {
 
   // 上传：先读云端最新版本号再写，避免两台电脑各自从旧版本递增
   const pushCloud = useCallback(async () => {
+    if (!CLOUD_SYNC_ENABLED) return
     if (savingRef.current || !hydratedRef.current || !dirtyRef.current) return
     savingRef.current = true
     setSync({ status: 'saving', lastAt: null, message: '' })
@@ -790,6 +782,11 @@ export function StoreProvider({ children }) {
 
   // 拉取：仅在本地没有待上传改动时采用云端数据，避免打断正在进行的编辑
   const pullCloud = useCallback(async (force = false) => {
+    if (!CLOUD_SYNC_ENABLED) {
+      hydratedRef.current = true
+      if (aliveRef.current) setSync((prev) => prev.status === 'offline' ? prev : { status: 'offline', lastAt: null, message: '公开版 · 数据仅保存在本机浏览器' })
+      return
+    }
     if (savingRef.current) return
     if (!force && dirtyRef.current) return
     if (!force) {
@@ -839,6 +836,7 @@ export function StoreProvider({ children }) {
 
   // 其他电脑的改动：每 20 秒轮询，窗口重新获得焦点时立即刷新
   useEffect(() => {
+    if (!CLOUD_SYNC_ENABLED) return
     const id = window.setInterval(() => pullCloud(false), 20000)
     const onFocus = () => pullCloud(false)
     const onVis = () => { if (!document.hidden) pullCloud(false) }
@@ -853,6 +851,7 @@ export function StoreProvider({ children }) {
 
   // 手动「立即同步」：先提交本机改动，再强制与云端对齐
   const syncNow = useCallback(async () => {
+    if (!CLOUD_SYNC_ENABLED) return
     clearTimeout(timerRef.current)
     if (dirtyRef.current) await pushCloud()
     await pullCloud(true)
@@ -930,7 +929,7 @@ export function StoreProvider({ children }) {
     }))
   }, [])
 
-  /* ---- 加班时长（仅刘琼设计师；随全量 state 一起云端同步） ---- */
+  /* ---- 加班时长 ---- */
 
   const generateOvertimeId = useCallback(() => {
     const o = normalizeOvertime(state.overtime)
@@ -988,7 +987,7 @@ export function StoreProvider({ children }) {
   }, [])
 
   const replaceState = useCallback((next) => {
-    let members = Array.isArray(next.members) && next.members.length === 6 ? next.members : makeMembers()
+    let members = Array.isArray(next.members) ? next.members : makeMembers()
     if (!next.memberNamesMigrated) members = migrateMembers(members)
     const planners = Array.isArray(next.planners) ? next.planners : [...DEFAULT_PLANNERS]
     const leaders = Array.isArray(next.leaders) ? next.leaders : [...DEFAULT_LEADERS]

@@ -162,7 +162,7 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
     }
   }, [initialEditId])
 
-  // 设计师：仅从固定岗位为设计师的 6 位成员中选择（记录数据，计入统计）
+  // 设计师：仅从固定岗位为设计师的成员中选择（记录数据，计入统计）
   const designerMembers = useMemo(() => members.filter((m) => m.role === '设计师'), [members])
   const designerFilterOptions = useMemo(() => [
     { value: '', label: '全部' },
@@ -429,7 +429,7 @@ function ProjectFormModal({ project, isNew, members, leaders, planners, executor
   return (
     <Modal
       title={isNew ? '新增项目' : `编辑项目 · ${project.id}`}
-      subtitle="项目编号唯一；设计师仅从 6 位成员中选择，负责人/策划/执行按各自名录填写姓名；成交与回款金额分别记录"
+      subtitle="项目编号唯一；设计师从成员档案中选择，负责人/策划/执行按各自名录填写姓名；成交与回款金额分别记录"
       onClose={onClose}
       footer={
         <>

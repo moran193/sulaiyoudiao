@@ -24,10 +24,10 @@ const NAV = [
 ]
 
 function syncLabel(sync) {
-  if (sync.status === 'connecting') return '正在连接云端…'
-  if (sync.status === 'saving') return '正在同步到云端…'
+  if (sync.status === 'connecting') return '正在加载…'
+  if (sync.status === 'saving') return '正在保存…'
   if (sync.status === 'offline') return sync.message || '云端未连接 · 仅本机保存'
-  return '已同步到云端 · 多设备共用'
+  return '已保存 · 本机使用'
 }
 
 function AppInner() {
@@ -108,7 +108,7 @@ function AppInner() {
             <span className={`pulse ${sync.status === 'offline' ? 'offline' : ''}`} />
             {syncLabel(sync)}
           </div>
-          <div className="side-meta">{state.projects.length} 个项目 · 6 位成员</div>
+          <div className="side-meta">{state.projects.length} 个项目 · {state.members.length} 位成员</div>
         </div>
       </aside>
 
@@ -122,10 +122,10 @@ function AppInner() {
             <span className="topbar-date">{new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span>
             <button
               className={`sync-chip sync-${sync.status}`}
-              title={sync.message || '点击立即与云端同步'}
+              title={sync.message || '数据仅保存在本机浏览器'}
               onClick={() => syncNow()}
             >
-              {sync.status === 'connecting' ? '☁️ 连接中' : sync.status === 'saving' ? '☁️ 同步中' : sync.status === 'offline' ? '☁️ 未连接' : '☁️ 已同步'}
+              {sync.status === 'connecting' ? '☁️ 连接中' : sync.status === 'saving' ? '☁️ 同步中' : sync.status === 'offline' ? '💾 本机保存' : '☁️ 已同步'}
             </button>
             <input ref={fileRef} type="file" accept="application/json,.json" onChange={handleImportFile} style={{ display: 'none' }} />
             <button className="btn btn-outline btn-sm" onClick={() => fileRef.current?.click()}>导入数据</button>
@@ -155,7 +155,7 @@ function AppInner() {
       {confirmReset && (
         <ConfirmDialog
           title="重置全部数据"
-          message="将清空所有项目数据、全部待办事项、全部加班与调休记录，并把 6 位成员恢复为初始状态（刘琼、冯嘉灵、曾少练、刘佳胜、李福文、杨贵玲，固定岗位均为设计师）。此操作会同步清空云端，所有电脑上的工作台都会一起被清空，且不可撤销，请先导出备份。"
+          message="将清空本机的所有项目数据、全部待办事项、全部加班与调休记录，并把成员档案与各类名录恢复为空白状态。此操作不可撤销，请先导出备份。"
           onCancel={() => setConfirmReset(false)}
           onConfirm={() => { resetAll(); setConfirmReset(false); navigate('dashboard') }}
         />

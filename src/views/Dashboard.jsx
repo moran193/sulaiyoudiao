@@ -20,15 +20,15 @@ function mondayOf(dateStr) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// 首页 · 本周日历：周一至周日 7 列，仅列出刘琼设计师参与的项目；下方给出本周项目清单
+// 首页 · 本周日历：周一至周日 7 列，仅列出团队成员参与的项目；下方给出本周项目清单
 function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProject, onNavigate }) {
   const thisMonday = mondayOf(today)
   const [start, setStart] = useState(thisMonday)
 
-  // 与「今日任务」保持同一口径：仅显示刘琼设计师参与的在跑项目
+  // 与「今日任务」保持同一口径：仅显示团队成员参与的在跑项目
   // （协作项目计入；未成交 / 已完成 / 已取消项目不计入）
-  const liu = members.find((m) => m.name === '刘琼')
-  const liuId = liu ? liu.id : 'M1'
+  const liu = members[0] || null
+  const liuId = liu ? liu.id : ''
   const liuProjects = useMemo(
     () => projects.filter((p) => isBoardProject(p) && getDesignerIds(p).includes(liuId)),
     [projects, liuId]
@@ -42,7 +42,7 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
     return { ds, ps }
   }), [start, liuProjects])
 
-  // 本周刘琼参与的全部项目（去重），用于卡片底部的项目清单
+  // 本周团队成员参与的全部项目（去重），用于卡片底部的项目清单
   const weekProjects = useMemo(() => {
     const map = new Map()
     days.forEach((d) => d.ps.forEach((p) => { if (!map.has(p.id)) map.set(p.id, p) }))
@@ -52,7 +52,7 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
   return (
     <Card
       title="本周日历"
-      subtitle={`${start} ~ ${addDays(start, 6)} · 今天 ${today} · 仅显示刘琼在跑项目（不含未成交 / 已完成）`}
+      subtitle={`${start} ~ ${addDays(start, 6)} · 今天 ${today} · 仅显示团队成员在跑项目（不含未成交 / 已完成）`}
       extra={
         <div className="hw-actions">
           <div className="btn-group">
@@ -100,10 +100,10 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
       </div>
 
       <div className="hw-weeklist">
-        <span className="hw-weeklist-label">本周刘琼在跑项目清单 · 共 {weekProjects.length} 个</span>
+        <span className="hw-weeklist-label">本周团队成员在跑项目清单 · 共 {weekProjects.length} 个</span>
         <div className="hw-weeklist-chips">
           {weekProjects.length === 0
-            ? <span className="muted">本周暂无刘琼参与的项目安排</span>
+            ? <span className="muted">本周暂无团队成员参与的项目安排</span>
             : weekProjects.map((p) => {
                 const c = projectColors[p.id] || PROJECT_PALETTE[0]
                 return (
@@ -120,15 +120,15 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
               })}
         </div>
       </div>
-      <p className="hw-note">仅显示刘琼设计师参与的项目（协作项目计入）· 未成交、已完成、已取消项目不计入 ·「始」为当天开始、「止」为当天截止 · 点击任意项目可查看详情</p>
+      <p className="hw-note">仅显示团队成员参与的项目（协作项目计入）· 未成交、已完成、已取消项目不计入 ·「始」为当天开始、「止」为当天截止 · 点击任意项目可查看详情</p>
     </Card>
   )
 }
 
-// 首页 · 今日任务：仅显示刘琼设计师参与的项目；不含未成交 / 已完成 / 已取消
+// 首页 · 今日任务：仅显示团队成员参与的项目；不含未成交 / 已完成 / 已取消
 function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate }) {
-  const liu = members.find((m) => m.name === '刘琼')
-  const liuId = liu ? liu.id : 'M1'
+  const liu = members[0] || null
+  const liuId = liu ? liu.id : ''
   const liuProjects = useMemo(
     () => projects.filter((p) => isBoardProject(p) && getDesignerIds(p).includes(liuId)),
     [projects, liuId]
@@ -177,7 +177,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
   return (
     <Card
       title="今日任务"
-      subtitle={`${today} · 仅显示刘琼设计师参与的项目（共 ${liuProjects.length} 个）`}
+      subtitle={`${today} · 仅显示团队成员参与的项目（共 ${liuProjects.length} 个）`}
       extra={<Badge color={groups.overdue.length ? 'red' : total ? 'blue' : 'green'} dot={false}>{total} 项待关注</Badge>}
     >
       <div className="ht-summary">
@@ -187,7 +187,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
       </div>
 
       {total === 0
-        ? <EmptyState text="刘琼今天没有待处理项目，安排很轻松" />
+        ? <EmptyState text="团队成员今天没有待处理项目，安排很轻松" />
         : defs.filter((d) => d.rows.length).map((def) => (
             <div className="ht-group" key={def.key}>
               <div className="ht-group-head">{def.icon} {def.label}<span className="ht-num">{def.rows.length}</span></div>
@@ -200,7 +200,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
             </div>
           ))}
 
-      <p className="ht-note">口径：仅统计刘琼作为设计师参与的项目（协作项目计入）；排除未成交项目 / 已完成 / 已取消；按「逾期 → 临期交付 → 今日启动 → 进行中」归类，同一项目只出现一次。点击条目可查看项目详情。</p>
+      <p className="ht-note">口径：仅统计团队成员作为设计师参与的项目（协作项目计入）；排除未成交项目 / 已完成 / 已取消；按「逾期 → 临期交付 → 今日启动 → 进行中」归类，同一项目只出现一次。点击条目可查看项目详情。</p>
     </Card>
   )
 }
@@ -499,14 +499,14 @@ export function DashboardView({ onOpenProject, onNavigate }) {
         <div className="onboarding">
           <div className="onboarding-icon">🌱</div>
           <div>
-            <h3>素来有调已就绪，等待录入项目数据</h3>
-            <p>6 位成员档案已建立（刘琼、冯嘉灵、曾少练、刘佳胜、李福文、杨贵玲，固定岗位均为设计师）。所有统计模块已连接统一数据库，录入项目后将自动生成。请勿虚构项目或金额数据。</p>
+            <h3>素来有调已就绪，等待录入数据</h3>
+            <p>当前为空白工作台：暂无项目数据、成员档案与各类名录。可通过「导入数据」载入备份，或在「项目管理」中新建项目；统计模块会随录入自动生成。数据仅保存在本机浏览器。</p>
           </div>
           <button className="btn btn-primary" onClick={() => onNavigate('projects')}>前往录入项目</button>
         </div>
       )}
 
-      <SectionTitle hint="刘琼的本周日历与今日任务、团队待办 · 数据自动来自项目排期">今日聚焦</SectionTitle>
+      <SectionTitle hint="团队成员的本周日历与今日任务、团队待办 · 数据自动来自项目排期">今日聚焦</SectionTitle>
       <HomeWeekCalendar projects={projects} members={members} projectColors={projectColors} today={today} onOpenProject={onOpenProject} onNavigate={onNavigate} />
       <div className="home-focus">
         <HomeTodayTasks projects={projects} members={members} today={today} onOpenProject={onOpenProject} onNavigate={onNavigate} />

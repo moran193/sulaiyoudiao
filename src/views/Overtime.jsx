@@ -6,7 +6,7 @@ import {
   Card, StatCard, SectionTitle, Badge, EmptyState, Field, Input, Textarea, Modal, ConfirmDialog
 } from '../components.jsx'
 
-/* 加班时长：仅记录刘琼设计师。
+/* 加班时长：仅记录团队成员。
    - 加班与调休均可填「开始日期 + 时间 → 结束日期 + 时间」，支持跨日期自动计算；
    - 按自然日逐段累计，每天 12:00–13:00 午休 1 小时不计入，故 9:00–18:00 记 8 小时；
    - 也可直接手填小时数覆盖自动计算（单条记录）；
@@ -163,7 +163,7 @@ export function OvertimeView() {
       <div className="page-head">
         <div>
           <h1>加班时长</h1>
-          <p>仅记录刘琼设计师 · 起止可跨日期自动算时长 · 9:00–18:00 记 8 小时 · 总时长可手动调整 · 数据随云端同步</p>
+          <p>仅记录团队成员 · 起止可跨日期自动算时长 · 9:00–18:00 记 8 小时 · 总时长可手动调整 · 数据保存在本机</p>
         </div>
         <div className="head-actions">
           <Badge color="blue" dot={false}>{records.length} 条加班 · {comp.length} 笔调休</Badge>
@@ -171,9 +171,9 @@ export function OvertimeView() {
       </div>
 
       <div className="ot-owner">
-        <span className="ot-avatar">刘</span>
+        <span className="ot-avatar">加</span>
         <div className="ot-owner-name">
-          <b>刘琼</b>
+          <b>团队成员</b>
           <span className="muted"> · 设计师 · 本模块只记录该成员的加班与调休</span>
         </div>
         <span className="ot-owner-tip">⏰ 每日标准工时 8 小时 · 9:00–18:00 记 8 小时</span>
@@ -249,7 +249,7 @@ export function OvertimeView() {
       </Card>
 
       <p className="ot-foot">
-        口径说明：本模块仅记录刘琼设计师；加班与调休均可按起止日期时间自动计算小时数并支持跨日期，每天 12:00–13:00 午休 1 小时不计入（9:00–18:00 记 8 小时），按每日 8 小时折算天数；总加班时长可在概览中手动调整，剩余可结算加班 = 总加班小时 − 已调休小时。所有记录随云端共享数据库自动同步，其他电脑打开同一链接即可看到。
+        口径说明：本模块仅记录团队成员；加班与调休均可按起止日期时间自动计算小时数并支持跨日期，每天 12:00–13:00 午休 1 小时不计入（9:00–18:00 记 8 小时），按每日 8 小时折算天数；总加班时长可在概览中手动调整，剩余可结算加班 = 总加班小时 − 已调休小时。所有记录仅保存在本机浏览器。
       </p>
 
       {editor && (
