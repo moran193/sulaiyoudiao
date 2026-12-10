@@ -422,32 +422,55 @@ textarea.input { resize: vertical; min-height: 64px; }
 .week-body { padding: 8px; min-height: 180px; display: flex; flex-direction: column; gap: 6px; }
 .week-empty { font-size: 11px; color: var(--muted); text-align: center; margin-top: 40px; }
 .week-event { font-size: 11px; }
-.gantt-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; }
+.gantt-toolbar { display: flex; align-items: center; gap: 10px 14px; margin-bottom: 12px; font-size: 12px; flex-wrap: wrap; }
 .gantt-toolbar .input { width: 100px; padding: 4px 8px; }
+.gantt-toolbar .filter-item { flex-direction: row; align-items: center; gap: 6px; }
+.gantt-toolbar .filter-item > span { font-size: 12px; color: var(--text-2); }
+.gantt-toolbar-note { font-size: 11.5px; }
+.gantt-zoom-label { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; padding: 3px 6px; font-size: 11.5px; font-weight: 600; color: var(--primary); background: var(--primary-soft); border-radius: 4px; }
 .gantt-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .gantt-inner { position: relative; }
 .gantt-header { display: flex; border-bottom: 1px solid var(--border); background: #eef4fb; }
-.gantt-head-cell { position: sticky; left: 0; z-index: 3; background: #eef4fb; }
-.gantt-name { width: 230px; flex: 0 0 230px; padding: 8px 10px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
-.gantt-name b { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gantt-name small { font-size: 10px; color: var(--muted); }
+.gantt-head-cell { position: sticky; left: 0; z-index: 5; background: #eef4fb; }
+/* 冻结列：表头与每一行都 sticky 到左侧，横向滚动 / 放大缩小时始终固定不动 */
+.gantt-name { position: sticky; left: 0; z-index: 4; width: var(--name-w, 260px); flex: 0 0 var(--name-w, 260px); padding: 8px 10px; border-right: 1px solid var(--border); box-shadow: 3px 0 6px -4px rgba(20, 50, 90, .28); display: flex; flex-direction: column; justify-content: center; gap: 3px; cursor: pointer; }
+/* 项目名称 / 负责人自动换行完整显示，不再单行省略号截断 */
+.gantt-name b { font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: break-word; }
+.gantt-name small { font-size: 10px; color: var(--muted); line-height: 1.4; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: break-word; }
 .gantt-timeline { flex: 1; }
 .gantt-months { display: flex; height: 24px; border-bottom: 1px solid var(--border); }
-.gantt-months div { font-size: 10.5px; font-weight: 600; color: var(--text-2); padding: 5px 6px; border-right: 1px solid var(--border); overflow: hidden; white-space: nowrap; }
-.gantt-days { display: flex; height: 24px; }
-.gantt-day { font-size: 9px; text-align: center; padding-top: 6px; color: var(--muted); flex: 0 0 auto; }
-.gantt-day.weekend { background: #eef4fb; }
-.gantt-day.today { color: var(--primary); font-weight: 700; }
+.gantt-months div { font-size: 10.5px; font-weight: 600; color: var(--text-2); padding: 5px 6px; border-right: 1px solid var(--border); overflow: hidden; white-space: nowrap; flex: 0 0 auto; }
+.gantt-days { display: flex; height: 26px; }
+.gantt-day { box-sizing: border-box; font-family: inherit; font-size: var(--day-font, 10px); text-align: center; padding: 5px 0 0; color: var(--muted); flex: 0 0 auto; background: transparent; border: 0; border-right: 1px solid var(--border-soft); cursor: pointer; transition: background .12s, color .12s; }
+.gantt-day:hover { background: var(--primary-soft); color: var(--primary); }
+.gantt-day:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.gantt-day.weekend { background: #e6eef9; }
+.gantt-day.today { color: var(--primary); font-weight: 700; background: #dceafc; }
+.gantt-day.selected, .gantt-day.selected:hover { background: var(--primary); color: #fff; font-weight: 700; }
 .gantt-body { position: relative; }
-.gantt-row { display: flex; border-bottom: 1px solid var(--border-soft); height: 40px; }
+/* 背景层：周末 / 今天 / 选中列与日界线一次绘制，贯穿所有行 */
+.gantt-overlay { position: absolute; left: var(--name-w, 260px); right: 0; top: 0; bottom: 0; z-index: 0; pointer-events: none; background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--day-w, 30px) - 1px), var(--border-soft) calc(var(--day-w, 30px) - 1px), var(--border-soft) var(--day-w, 30px)); }
+.gantt-col { position: absolute; top: 0; bottom: 0; }
+.gantt-col.weekend { background: rgba(233, 241, 251, .55); }
+.gantt-col.today { background: rgba(74, 144, 226, .07); }
+.gantt-col.selected { background: rgba(74, 144, 226, .16); box-shadow: inset 0 0 0 1px rgba(74, 144, 226, .35); }
+.gantt-today-line { position: absolute; top: 0; bottom: 0; width: 1px; border-left: 1px dashed var(--primary); opacity: .65; }
+.gantt-row { position: relative; z-index: 1; display: flex; border-bottom: 1px solid var(--border-soft); min-height: var(--row-h, 40px); cursor: pointer; transition: background .12s; }
 .gantt-row:last-child { border-bottom: 0; }
+.gantt-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .gantt-row .gantt-name { background: var(--panel); }
 .gantt-row:hover .gantt-name { background: #f0f6fd; }
+.gantt-row:hover .gantt-track { background: rgba(74, 144, 226, .035); }
+.gantt-row.selected .gantt-name { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary), 3px 0 6px -4px rgba(20, 50, 90, .28); }
+.gantt-row.selected .gantt-track { background: rgba(74, 144, 226, .06); }
 .gantt-track { flex: 1; position: relative; }
-.gantt-bar { position: absolute; top: 9px; height: 22px; border-radius: 3px; opacity: .9; display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; cursor: pointer; }
+.gantt-bar { position: absolute; top: 50%; transform: translateY(-50%); height: var(--bar-h, 22px); border-radius: 3px; opacity: .9; display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; cursor: pointer; transition: opacity .12s, box-shadow .12s; }
 .gantt-bar span { font-size: 9.5px; color: #fff; font-weight: 600; }
 .gantt-bar:hover { opacity: 1; filter: brightness(1.05); }
-.gantt-today-line { position: absolute; top: 0; bottom: 0; width: 1px; border-left: 1px dashed var(--primary); opacity: .5; }
+.gantt-bar.overdue { box-shadow: inset 0 0 0 2px #e27593; }
+.gantt-bar.selected { opacity: 1; outline: 2px solid var(--primary); outline-offset: 2px; }
+.gantt-hint { margin-top: 12px; padding: 10px 14px; font-size: 11.5px; line-height: 1.7; color: var(--text-2); background: #f5f9fe; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); }
+.gantt-panel { margin-top: 14px; }
 /* ============ 成员项目统计 ============ */
 .mps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .mps-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 16px 18px 18px; box-shadow: var(--shadow); }
