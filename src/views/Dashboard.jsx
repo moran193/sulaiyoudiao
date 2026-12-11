@@ -25,8 +25,8 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
   const thisMonday = mondayOf(today)
   const [start, setStart] = useState(thisMonday)
 
-  // 与「今日任务」保持同一口径：仅显示团队成员参与的在跑项目
-  // （协作项目计入；未成交 / 已完成 / 已取消项目不计入）
+  // 本周日历口径：仅显示团队成员参与的项目
+  // （协作项目计入；未成交 / 已完成 / 已取消项目不计入；此处仍保留进度 100% 项目）
   const liu = members[0] || null
   const liuId = liu ? liu.id : ''
   const liuProjects = useMemo(
@@ -125,17 +125,17 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
   )
 }
 
-// 首页 · 今日任务：仅显示团队成员参与的项目；不含未成交 / 已完成 / 已取消
+// 首页 · 今日任务：仅显示团队成员参与的在跑项目；不含未成交 / 已完成 / 已取消 / 进度 100%
 function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate }) {
   const liu = members[0] || null
   const liuId = liu ? liu.id : ''
   const liuProjects = useMemo(
-    () => projects.filter((p) => isBoardProject(p) && getDesignerIds(p).includes(liuId)),
+    () => projects.filter((p) => isBoardProject(p) && !isProgressComplete(p) && getDesignerIds(p).includes(liuId)),
     [projects, liuId]
   )
 
   const groups = useMemo(() => {
-    // liuProjects 已按统一口径排除未成交 / 已完成 / 已取消项目
+    // liuProjects 已按统一口径排除未成交 / 已完成 / 已取消 / 进度 100% 项目
     const active = liuProjects
     const overdue = [], due = [], starting = [], working = []
     active.forEach((p) => {
@@ -177,7 +177,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
   return (
     <Card
       title="今日任务"
-      subtitle={`${today} · 仅显示团队成员参与的项目（共 ${liuProjects.length} 个）`}
+      subtitle={`${today} · 仅显示团队成员参与的在跑项目（共 ${liuProjects.length} 个，进度 100% 不计入）`}
       extra={<Badge color={groups.overdue.length ? 'red' : total ? 'blue' : 'green'} dot={false}>{total} 项待关注</Badge>}
     >
       <div className="ht-summary">
@@ -200,7 +200,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
             </div>
           ))}
 
-      <p className="ht-note">口径：仅统计团队成员作为设计师参与的项目（协作项目计入）；排除未成交项目 / 已完成 / 已取消；按「逾期 → 临期交付 → 今日启动 → 进行中」归类，同一项目只出现一次。点击条目可查看项目详情。</p>
+      <p className="ht-note">口径：仅统计团队成员作为设计师参与的项目（协作项目计入）；排除未成交项目 / 已完成 / 已取消 / 进度 100%；按「逾期 → 临期交付 → 今日启动 → 进行中」归类，同一项目只出现一次。点击条目可查看项目详情。</p>
     </Card>
   )
 }
