@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import {
   useStore, getMonthlyStats, monthNow, monthBounds, PROJECT_TYPES, PROJECT_STATUS,
-  formatMoney, exportCSV, roleDisplayName, getDesignerIds,
+  formatMoney, exportCSV, roleDisplayName, getDesignerIds, projectStatus,
   projectTypeLabel, projectTypeBadgeColor
 } from '../store.js'
 import {
@@ -21,7 +21,7 @@ export function MonthlyView() {
 
   const filteredDetail = useMemo(() => stats.inMonthProjects.filter((p) => {
     if (filters.type && p.type !== filters.type) return false
-    if (filters.status && p.status !== filters.status) return false
+    if (filters.status && projectStatus(p) !== filters.status) return false
     if (filters.lead && p.lead !== filters.lead) return false
     if (filters.designer && !getDesignerIds(p).includes(filters.designer)) return false
     if (filters.planner && p.planner !== filters.planner) return false
@@ -37,7 +37,7 @@ export function MonthlyView() {
       项目编号: p.id, 项目名称: p.name,
       项目类型: projectTypeLabel(p.type, true),
       项目负责人: nameOf(p, 'lead'), 设计师: nameOf(p, 'designer'), 策划: nameOf(p, 'planner'), 执行: nameOf(p, 'executor'),
-      开始日期: p.startDate, 结束日期: p.endDate, 状态: p.status, 完成进度: `${p.progress}%`,
+      开始日期: p.startDate, 结束日期: p.endDate, 状态: projectStatus(p), 完成进度: `${p.progress}%`,
       实际成交金额: p.dealStatus === '已成交' ? p.dealAmount : 0,
     })), `月度项目明细_${ym}.csv`)
   }
@@ -52,7 +52,7 @@ export function MonthlyView() {
     { title: '执行', render: (p) => nameOf(p, 'executor') },
     { title: '开始日期', key: 'startDate', sortable: true },
     { title: '结束日期', key: 'endDate', sortable: true },
-    { title: '状态', render: (p) => <StatusBadge status={p.status} /> },
+    { title: '状态', render: (p) => <StatusBadge status={projectStatus(p)} /> },
     { title: '进度', key: 'progress', sortable: true, render: (p) => <ProgressBar value={p.progress} /> },
     { title: '实际成交金额', key: 'dealAmount', sortable: true, render: (p) => p.dealStatus === '已成交' ? formatMoney(p.dealAmount) : '—' },
   ]

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import {
   useStore, getMemberStats, getWorkloadDetails,
-  daysUntil, isActive, isOverdue, isDueSoon, todayStr,
+  daysUntil, isActive, isOverdue, isDueSoon, todayStr, projectStatus,
   MEMBER_STATUS, formatMoney
 } from '../store.js'
 import {
@@ -180,14 +180,14 @@ export function MemberDetailView({ memberId, onBack }) {
   const today = todayStr()
   const active = stats.allProjects.filter(isActive)
   const within = (days) => active.filter((p) => p.endDate && daysUntil(p.endDate, today) >= 0 && daysUntil(p.endDate, today) <= days)
-  const filtered = filter === 'all' ? stats.allProjects : filter === 'active' ? active : filter === 'completed' ? stats.allProjects.filter((p) => p.status === '已完成') : filter === 'd7' ? within(7) : within(30)
+  const filtered = filter === 'all' ? stats.allProjects : filter === 'active' ? active : filter === 'completed' ? stats.allProjects.filter((p) => projectStatus(p) === '已完成') : filter === 'd7' ? within(7) : within(30)
 
   const columns = [
     { title: '项目名称', key: 'name', sortable: true, render: (p) => <b>{p.name}</b> },
     { title: '承担角色', render: () => (
       <div className="role-tags"><span className="role-tag lead">设计师</span></div>
     ) },
-    { title: '项目状态', render: (p) => <Badge color={p.status === '已完成' ? 'green' : p.status === '进行中' ? 'blue' : 'gray'}>{p.status}</Badge> },
+    { title: '项目状态', render: (p) => <Badge color={projectStatus(p) === '已完成' ? 'green' : projectStatus(p) === '进行中' ? 'blue' : 'gray'}>{projectStatus(p)}</Badge> },
     { title: '进度', key: 'progress', sortable: true, render: (p) => <ProgressBar value={p.progress} /> },
     { title: '开始日期', key: 'startDate', sortable: true },
     { title: '结束日期', key: 'endDate', sortable: true, render: (p) => (

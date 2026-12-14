@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   useStore, PROJECT_TYPES, PROJECT_STATUS, MEMBER_STATUS, isBoardProject, isProgressComplete,
-  isOverdue, isDueSoon, daysUntil, todayStr, monthNow, monthBounds,
+  projectStatus, isOverdue, isDueSoon, daysUntil, todayStr, monthNow, monthBounds,
   formatDate, formatMoney, addDays, roleDisplayName, getDesignerIds,
   projectTypeLabel, projectTypeBadgeColor
 } from '../store.js'
@@ -86,7 +86,7 @@ export function ScheduleView({ onOpenProject }) {
     if (!isBoardProject(p)) return false
     if (isProgressComplete(p)) return false
     if (filters.type && p.type !== filters.type) return false
-    if (filters.status && p.status !== filters.status) return false
+    if (filters.status && projectStatus(p) !== filters.status) return false
     if (filters.role === 'designer' && getDesignerIds(p).length === 0) return false
     if (filters.role && filters.role !== 'designer' && !p[filters.role]) return false
     if (filters.member && !getDesignerIds(p).includes(filters.member)) return false
@@ -122,7 +122,7 @@ export function ScheduleView({ onOpenProject }) {
       <span
         className={`cal-pill ${overdue ? 'overdue' : ''}`}
         style={{ background: c.bg, color: c.fg, borderLeftColor: c.bar }}
-        title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${p.status}｜${p.progress}%${overdue ? '｜已逾期' : ''}`}
+        title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${projectStatus(p)}｜${p.progress}%${overdue ? '｜已逾期' : ''}`}
         onClick={(e) => { e.stopPropagation(); onOpenProject(p.id) }}
       >
         {overdue ? '⚠️ ' : ''}{p.name}
@@ -254,7 +254,7 @@ function DayDetailPanel({ ds, projects, members, projectColors, today, onOpenPro
                     <div className="day-project-top">
                       <b className="day-project-name">{p.name}</b>
                       <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge>
-                      <StatusBadge status={p.status} />
+                      <StatusBadge status={projectStatus(p)} />
                       {overdue && <Badge color="red" dot={false}>⚠️ 已逾期</Badge>}
                       {soon && <Badge color="amber" dot={false}>临期</Badge>}
                     </div>
@@ -516,7 +516,7 @@ function GanttChart({ projects, today, members, onOpenProject, projectColors }) 
                 >
                   <div className="gantt-name">
                     <b title={p.name}>{p.name}</b>
-                    <small title={`${lead || '—'} · ${p.status} · ${p.progress || 0}%`}>{lead || '—'} · {p.status} · {p.progress || 0}%</small>
+                    <small title={`${lead || '—'} · ${projectStatus(p)} · ${p.progress || 0}%`}>{lead || '—'} · {projectStatus(p)} · {p.progress || 0}%</small>
                   </div>
                   <div className="gantt-track">
                     <div
@@ -575,7 +575,7 @@ function GanttChart({ projects, today, members, onOpenProject, projectColors }) 
                         <div className="day-project-top">
                           <b className="day-project-name">{p.name}</b>
                           <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge>
-                          <StatusBadge status={p.status} />
+                          <StatusBadge status={projectStatus(p)} />
                           {overdue && <Badge color="red" dot={false}>⚠️ 已逾期</Badge>}
                           {soon && <Badge color="amber" dot={false}>临期</Badge>}
                         </div>

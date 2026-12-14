@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { useStore, PROJECT_TYPES, PROJECT_STATUS, getDesignerIds, isBoardProject, isProgressComplete } from '../store.js'
+import { useStore, PROJECT_TYPES, PROJECT_STATUS, getDesignerIds, isBoardProject, isProgressComplete, projectStatus } from '../store.js'
 import { Card, EmptyState, FilterBar, FilterItem, Select, BarChart, PieChart } from '../components.jsx'
 import { PROJECT_PALETTE, buildProjectColors } from './Schedule.jsx'
 
@@ -118,7 +118,7 @@ export function MemberStatsView({ onOpenProject }) {
     // 与首页看板同一口径：未成交 / 已完成 / 已取消 / 进度 100% 项目不参与成员统计
     if (!isBoardProject(p) || isProgressComplete(p)) return false
     if (filters.type && p.type !== filters.type) return false
-    if (filters.status && p.status !== filters.status) return false
+    if (filters.status && projectStatus(p) !== filters.status) return false
     if (filters.member && !getDesignerIds(p).includes(filters.member)) return false
     return true
   }), [projects, filters])

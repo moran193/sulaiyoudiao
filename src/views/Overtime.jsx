@@ -293,7 +293,7 @@ export function OvertimeView() {
               <Input type="number" min="0" step="0.25" placeholder="留空自动计算" value={form.hours} onChange={set('hours')} />
             </Field>
             <Field label="备注" hint="可选，例如加班事由" wide>
-              <Textarea value={form.note} placeholder="例如：康怡年会提案赶稿" onChange={set('note')} />
+              <Textarea value={form.note} placeholder="例如：项目提案赶稿" onChange={set('note')} />
             </Field>
           </div>
 

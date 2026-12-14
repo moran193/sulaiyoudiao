@@ -4,7 +4,7 @@ import {
   PITCH_RESULTS, ROLE_KEYS, ROLE_LABELS, STATUS_COLORS, getStage,
   isOverdue, isDueSoon, daysUntil, todayStr, monthNow, formatMoney,
   getRoleMismatch, getMissingRoles, roleDisplayName, exportCSV, getDesignerIds,
-  projectTypeLabel, projectTypeBadgeColor, getMonthlyStats
+  projectTypeLabel, projectTypeBadgeColor, getMonthlyStats, projectStatus
 } from '../store.js'
 import {
   Card, Badge, PriorityBadge, ProgressBar, EmptyState, Field, Input,
@@ -84,6 +84,14 @@ function ProjectCard({ project: p, color, members, onOpen }) {
   const progress = Math.max(0, Math.min(100, Number(p.progress) || 0))
   // 未成交项目（类型 lost）卡片统一灰色，不再使用项目专属色
   const c = p.type === 'lost' ? LOST_CARD_COLOR : color
+  // 完成时间：优先实际完成时间；卡片只展示日期，不显示「计划完成 / 实际完成」等字眼
+  const done = projectStatus(p) === '已完成' || !!p.actualCompleteDate
+  const finishDate = p.actualCompleteDate || p.endDate || ''
+  const finishTone = done ? 'done' : overdue ? 'danger' : soon ? 'warn' : ''
+  // 未完工且有结束日期时补充倒计时；逾期只做颜色强调，不出现「已逾期」字样
+  const finishSub = !done && days !== null && days >= 0
+    ? (soon ? `${days} 天后到期` : `剩余 ${days} 天`)
+    : ''
   return (
     <div className="project-card" style={{ '--pc': c.bar, '--pc-bg': c.bg, '--pc-fg': c.fg }} onClick={() => onOpen(p.id)}>
       <div className="pc-head">
@@ -97,11 +105,13 @@ function ProjectCard({ project: p, color, members, onOpen }) {
           </div>
         </div>
       </div>
-      <div className="pc-stage">{getStage(progress)} · 进度 {progress}%</div>
+      <div className={`pc-finish ${finishTone}`}>
+        <b className="pc-finish-date">{finishDate || '待定'}</b>
+        {finishSub && <small className="pc-finish-sub">{finishSub}</small>}
+      </div>
       <div className="pc-timeline">
-        <div className="pc-dates"><span>{p.startDate || '—'}</span><span>{p.endDate || '—'}</span></div>
+        <div className="pc-dates"><span>开始 {p.startDate || '—'}</span><span>结束 {p.endDate || '—'}</span></div>
         <div className="pc-track"><i style={{ width: `${progress}%`, background: c.bar }} /></div>
-        {soon && !overdue && <div className="pc-warning warn">{days} 天后到期</div>}
       </div>
       <div className="pc-people">
         <div className="pc-person">
@@ -114,6 +124,10 @@ function ProjectCard({ project: p, color, members, onOpen }) {
           </span>
           <span className="pc-role">设计师</span><b>{designers.length ? designers.join('、') : '待分配'}</b>
         </div>
+      </div>
+      <div className={`pc-note ${p.note ? '' : 'empty'}`} title={p.note || ''}>
+        <span className="pc-note-label">项目备注</span>
+        <p>{p.note || '暂无备注'}</p>
       </div>
       <div className="pc-foot">
         <span className="pc-open">查看详情 →</span>
@@ -202,9 +216,9 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
   const monthStats = useMemo(() => getMonthlyStats(projects, ym, today), [projects, ym, today])
   const isFinished = (p) => {
     const finish = p.actualCompleteDate || p.endDate
-    return p.status === '已完成' || (!!finish && finish <= today)
+    return projectStatus(p) === '已完成' || (!!finish && finish <= today)
   }
-  const dealDone = projects.filter((p) => p.dealStatus === '已成交' && p.status !== '已取消')
+  const dealDone = projects.filter((p) => p.dealStatus === '已成交' && projectStatus(p) !== '已取消')
   const landed = dealDone.filter(isFinished)
 
   const columns = [
@@ -216,6 +230,7 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
     { title: '结束', key: 'endDate', sortable: true, render: (p) => <span className={isOverdue(p) ? 'text-danger' : isDueSoon(p) ? 'text-amber' : ''}>{p.endDate || '—'}</span> },
     { title: '进度', key: 'progress', sortable: true, render: (p) => <ProgressBar value={p.progress} /> },
     { title: '成交金额', key: 'dealAmount', sortable: true, render: (p) => p.dealStatus === '已成交' ? formatMoney(p.dealAmount) : <span className="muted">—</span> },
+    { title: '项目备注', render: (p) => <span className="note-cell" title={p.note || ''}>{p.note || <span className="muted">—</span>}</span> },
   ]
 
   const handleCreate = () => {
@@ -296,7 +311,7 @@ export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
 
       <Card
         title="项目列表"
-        subtitle="图形卡片直观呈现项目进度、人员与周期；点击卡片可查看详情与更新进度"
+        subtitle="图形卡片直观呈现项目进度、完成时间、人员、周期与备注；点击卡片可查看详情与更新进度"
         extra={
           <FilterBar>
             <FilterItem label="月份"><Input type="month" value={filters.month} onChange={(e) => setFilters({ ...filters, month: e.target.value })} /></FilterItem>
@@ -566,6 +581,7 @@ export function ProjectDetailView({ projectId, onBack, onEdit }) {
       <div className="grid-4">
         <Card title="当前进度" pad={false}>
           <div className="detail-stat"><ProgressBar value={project.progress} /></div>
+          <div className="detail-stat"><span>项目状态</span><b>{projectStatus(project)}</b></div>
           <div className="detail-stat"><span>当前阶段</span><b>{getStage(project.progress)}</b></div>
         </Card>
         <Card title="时间安排" pad={false}>

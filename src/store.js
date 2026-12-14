@@ -186,7 +186,15 @@ export function getStage(progress) {
 }
 
 export function isActive(p) {
-  return p.status !== '已完成' && p.status !== '已取消'
+  // 进度 100% 视为已完工：不算活跃项目，也就不会命中逾期 / 临期判定
+  return !isProgressComplete(p) && p.status !== '已完成' && p.status !== '已取消'
+}
+
+/* 项目对外展示的「状态」统一口径：进度满 100% 一律显示「已完成」，
+   不再沿用数据里残留的「进行中 / 未开始」等旧状态；不改写原始数据。 */
+export function projectStatus(p) {
+  if (isProgressComplete(p)) return '已完成'
+  return p?.status || '未开始'
 }
 
 /* 「当前在跑工作」统一口径：未成交项目（类型 lost，即项目管理里显示为「未成交」的项目）
@@ -196,13 +204,15 @@ export function isActive(p) {
    展示全部项目，不受此函数影响。 */
 export function isBoardProject(p) {
   if (!p) return false
-  if (p.status === '已完成' || p.status === '已取消') return false
+  const s = projectStatus(p)
+  if (s === '已完成' || s === '已取消') return false
   if (p.type === 'lost') return false
   return true
 }
 
 /* 进度满 100% 视为已完工：不参与「首页成员项目统计」「首页当前项目列表」、
-   「成员统计」「项目排期」展示。仅按 progress 数值判断，不改写 status；
+   「成员统计」「项目排期」展示。仅按 progress 数值判断，不改写原始 status；
+   对外状态显示统一走 projectStatus（显示「已完成」），活跃判定走 isActive。
    空值 / 非数字按 0 处理（不排除）。 */
 export function isProgressComplete(p) {
   return Number(p?.progress) >= 100
@@ -339,7 +349,7 @@ export function getMemberStats(member, projects, today = todayStr()) {
   return {
     participating: active.length,
     leading,
-    completed: all.filter((p) => p.status === '已完成').length,
+    completed: all.filter((p) => projectStatus(p) === '已完成').length,
     dueSoon: active.filter((p) => p.endDate && daysUntil(p.endDate, today) >= 0 && daysUntil(p.endDate, today) <= 30).length,
     overdue: all.filter((p) => isOverdue(p, today)).length,
     estimatedHours: wl.hours,
@@ -378,9 +388,9 @@ export function getMonthlyStats(projects, ym, today = todayStr()) {
     total: inMonth.length,
     newCount: projects.filter((p) => p.createdDate && p.createdDate >= first && p.createdDate <= last).length,
     endedCount: projects.filter((p) => p.endDate && p.endDate >= first && p.endDate <= last).length,
-    inProgress: inMonth.filter((p) => p.status === '进行中').length,
+    inProgress: inMonth.filter((p) => projectStatus(p) === '进行中').length,
     completed: projects.filter(
-      (p) => p.status === '已完成' && (p.actualCompleteDate || p.endDate) >= first && (p.actualCompleteDate || p.endDate) <= last
+      (p) => projectStatus(p) === '已完成' && (p.actualCompleteDate || p.endDate) >= first && (p.actualCompleteDate || p.endDate) <= last
     ).length,
     overdue: inMonth.filter((p) => isOverdue(p, today)).length,
     directCount: direct.length,

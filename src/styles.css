@@ -227,7 +227,16 @@ h1, h2, h3, h4, p { margin: 0; }
 .pc-ident h3 { font-size: 13.5px; font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-meta { display: flex; gap: 6px; align-items: center; margin-top: 3px; font-size: 11px; color: var(--muted); overflow: hidden; white-space: nowrap; }
 .pc-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
-.pc-stage { margin: 11px 0 7px; font-size: 11.5px; color: var(--pc-fg); background: var(--pc-bg); display: inline-block; padding: 3px 8px; border-radius: 3px; font-weight: 500; }
+/* 完成时间：卡片上的视觉重点（大号日期 + 状态色调；无左侧色条、无文字标签） */
+.pc-finish { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; margin: 10px 0 9px; padding: 9px 12px; border-radius: 8px; background: var(--pc-bg); }
+.pc-finish-date { font-size: 18px; font-weight: 800; letter-spacing: .4px; color: var(--text); font-variant-numeric: tabular-nums; }
+.pc-finish-sub { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--pc-fg); white-space: nowrap; }
+.pc-finish.done { background: var(--green-soft); }
+.pc-finish.done .pc-finish-date, .pc-finish.done .pc-finish-sub { color: #33855a; }
+.pc-finish.danger { background: var(--red-soft); }
+.pc-finish.danger .pc-finish-date { color: #c14a6e; }
+.pc-finish.warn { background: var(--amber-soft); }
+.pc-finish.warn .pc-finish-sub { color: #b97a2e; }
 .pc-dates { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; }
 .pc-track { height: 6px; background: #e2edf8; border-radius: 3px; overflow: hidden; }
 .pc-track i { display: block; height: 100%; border-radius: 3px; transition: width .3s; }
@@ -244,6 +253,12 @@ h1, h2, h3, h4, p { margin: 0; }
 .person-avatar.tone-gray { background: #e2edf8; color: var(--muted); }
 .pc-avatars { display: inline-flex; flex: 0 0 auto; }
 .pc-avatars .person-avatar + .person-avatar { margin-left: -6px; box-shadow: 0 0 0 2px var(--panel); }
+/* 项目备注：图形卡片内完整展示 */
+.pc-note { margin-top: 11px; padding: 9px 11px; border-radius: 8px; background: #f7fafd; border: 1px dashed var(--border); }
+.pc-note-label { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.pc-note p { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pc-note.empty p { color: var(--muted); }
+.note-cell { display: inline-block; max-width: 240px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: middle; }
 .pc-foot { margin-top: 10px; display: flex; justify-content: flex-end; }
 .pc-open { font-size: 11.5px; color: var(--primary); white-space: nowrap; }
 

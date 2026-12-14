@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import {
   useStore, getMonthlyStats, getAlerts,
-  isBoardProject, isProgressComplete, isOverdue, isDueSoon, todayStr, monthNow, formatMoney,
+  isBoardProject, isProgressComplete, projectStatus, isOverdue, isDueSoon, todayStr, monthNow, formatMoney,
   roleDisplayName, getDesignerIds, addDays, daysUntil,
   projectTypeLabel, projectTypeBadgeColor
 } from '../store.js'
@@ -84,7 +84,7 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
                         key={p.id}
                         className="hw-pill"
                         style={{ background: c.bg, color: c.fg, borderLeftColor: c.bar }}
-                        title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${p.status}`}
+                        title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${projectStatus(p)}`}
                         onClick={() => onOpenProject(p.id)}
                       >
                         {isStart && <em className="hw-mark">始</em>}
@@ -149,7 +149,7 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
       const d = daysUntil(p.endDate, today)
       if (d >= 0 && d <= 3) return d === 0 ? '今日交付' : `${d} 天后交付`
       if (p.startDate === today) return '今日启动'
-      if (p.status === '未开始') return '待启动'
+      if (projectStatus(p) === '未开始') return '待启动'
       return '推进中'
     }
     return { overdue, due, starting, working, tag }
@@ -424,9 +424,9 @@ export function DashboardView({ onOpenProject, onNavigate }) {
   // 已落地项目 = 已成交，且项目已结束（状态为「已完成」，或结束/实际完成日期已到）；排除已取消
   const isFinished = (p) => {
     const finish = p.actualCompleteDate || p.endDate
-    return p.status === '已完成' || (!!finish && finish <= today)
+    return projectStatus(p) === '已完成' || (!!finish && finish <= today)
   }
-  const dealDone = projects.filter((p) => p.dealStatus === '已成交' && p.status !== '已取消')
+  const dealDone = projects.filter((p) => p.dealStatus === '已成交' && projectStatus(p) !== '已取消')
   const landed = dealDone.filter(isFinished)
 
   const projectColumns = [
@@ -442,7 +442,7 @@ export function DashboardView({ onOpenProject, onNavigate }) {
   const detailBaseCols = [
     { title: '项目名称', key: 'name', render: (p) => <b>{p.name}</b> },
     { title: '类型', render: (p) => <Badge color={projectTypeBadgeColor(p.type)} dot={false}>{projectTypeLabel(p.type)}</Badge> },
-    { title: '状态', render: (p) => <StatusBadge status={p.status} /> },
+    { title: '状态', render: (p) => <StatusBadge status={projectStatus(p)} /> },
     { title: '周期', render: (p) => `${p.startDate || '—'} ~ ${p.endDate || '—'}` },
     { title: '负责人', render: (p) => roleDisplayName(p, 'lead', members) },
     { title: '设计师', render: (p) => roleDisplayName(p, 'designer', members) },
