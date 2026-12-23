@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { useViewState } from '../navMemory.js'
 import { useStore, PROJECT_TYPES, PROJECT_STATUS, getDesignerIds, isBoardProject, isProgressComplete, projectStatus } from '../store.js'
 import { Card, EmptyState, FilterBar, FilterItem, Select, BarChart, PieChart } from '../components.jsx'
 import { PROJECT_PALETTE, buildProjectColors } from './Schedule.jsx'
@@ -107,7 +108,7 @@ function DesignerProjectCharts({ projects, members }) {
 export function MemberStatsView({ onOpenProject }) {
   const { state } = useStore()
   const { projects, members } = state
-  const [filters, setFilters] = useState({ member: '', type: '', status: '' })
+  const [filters, setFilters] = useViewState('memberStats', 'filters', { member: '', type: '', status: '' })
 
   const memberOptions = [
     { value: '', label: '全部成员' },

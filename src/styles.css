@@ -98,7 +98,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .page-head p { color: var(--muted); font-size: 12.5px; margin-top: 5px; }
 .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .head-actions .field { min-width: 180px; }
-.back-btn { margin-bottom: 10px; }
+.page-backbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.backbar-hint { font-size: 11px; color: var(--muted); }
 .section-title { display: flex; align-items: baseline; gap: 12px; margin: 26px 0 14px; }
 .section-title h3 { font-size: 14px; font-weight: 600; }
 .section-title span { font-size: 12px; color: var(--muted); }
@@ -166,6 +167,10 @@ h1, h2, h3, h4, p { margin: 0; }
 .btn-ghost:hover { background: var(--primary-soft); border-color: transparent; }
 .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
 .btn-danger:hover { background: #d05f83; border-color: #d05f83; color: #fff; }
+/* 返回按钮：形制同「编辑项目」实心主按钮，颜色改为绿色 */
+.btn-back { background: #56c17e; border-color: #56c17e; color: #fff; box-shadow: none; }
+.btn-back:hover:not(:disabled) { background: #4bb072; border-color: #4bb072; color: #fff; }
+.btn-back:active:not(:disabled) { background: #3fa265; border-color: #3fa265; color: #fff; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-sm { padding: 4px 9px; font-size: 11.5px; border-radius: 4px; }
 .icon-btn { border: 0; background: transparent; font-size: 16px; color: var(--muted); width: 28px; height: 28px; border-radius: var(--radius-sm); transition: background .15s, color .15s; }
@@ -340,6 +345,28 @@ textarea.input { resize: vertical; min-height: 64px; }
 .progress-editor .quick-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
 .range-input { width: 100%; margin: 10px 0; accent-color: var(--primary); }
 .big-money { font-size: 22px !important; }
+/* 详情页内联编辑：不弹子页面，直接在原有卡片内改 */
+.head-edit-name { font-size: 20px; font-weight: 600; padding: 6px 10px; max-width: 420px; }
+.head-edit-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.head-edit-meta .input { width: auto; min-width: 130px; padding: 4px 8px; font-size: 12px; }
+.head-edit-meta .mono { flex: 0 0 auto; }
+.head-edit-sep { color: var(--muted); }
+/* 详情页编辑态：两列看板，卡片贴合内容、间距统一，左右两列高度接近 */
+.detail-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.detail-edit-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.detail-edit-col .card { margin-bottom: 0; }
+.detail-edit-col .card-head { padding: 14px 18px; }
+.detail-edit-col .detail-edit-row, .detail-edit-col .detail-stat { padding-left: 18px; padding-right: 18px; }
+.detail-two-col { align-items: start; }
+.detail-edit-row { display: flex; flex-direction: column; gap: 6px; padding: 9px 16px; border-bottom: 1px solid var(--border-soft); }
+.detail-edit-row:last-child { border-bottom: 0; }
+.detail-edit-label { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 11.5px; }
+.detail-edit-label em { font-style: normal; color: #9aaec7; font-size: 10.5px; }
+.detail-edit-row .input { width: 100%; }
+.detail-edit-row textarea.input { min-height: 62px; }
+.detail-edit-row .designer-multi { gap: 6px; }
+.detail-edit-row .designer-check { padding: 5px 9px; }
+.detail-edit-2col { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 
 /* ============ 月度统计 ============ */
 .type-stats .type-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; }
@@ -400,7 +427,7 @@ textarea.input { resize: vertical; min-height: 64px; }
 .cal-day-today { font-size: 9.5px; font-weight: 600; color: #fff; background: var(--primary); border-radius: 8px; padding: 1px 5px; }
 .cal-events { display: flex; flex-direction: column; gap: 3px; }
 .cal-event { min-width: 0; }
-.cal-pill { display: block; font-size: 10.5px; line-height: 1.35; padding: 3px 5px; border-radius: 3px; background: var(--primary-soft); color: var(--primary); overflow: hidden; white-space: normal; word-break: break-all; cursor: pointer; border-left: 2px solid var(--primary); }
+.cal-pill { display: block; font-size: 10.5px; line-height: 1.35; padding: 3px 5px; border-radius: 3px; background: var(--primary-soft); color: var(--primary); overflow: hidden; white-space: normal; word-break: break-all; cursor: pointer; }
 .cal-pill:hover { filter: brightness(.96); }
 .cal-pill.overdue { box-shadow: inset 0 0 0 1px var(--red); font-weight: 600; }
 .cal-empty { font-size: 10px; color: var(--muted); }
@@ -578,8 +605,12 @@ textarea.input { resize: vertical; min-height: 64px; }
 }
 @media (max-width: 520px) {
   .grid-4, .grid-6 { grid-template-columns: 1fr 1fr; }
+  .detail-edit-grid { grid-template-columns: 1fr; }
+  .detail-edit-2col { grid-template-columns: 1fr; }
+  .head-edit-meta .input { min-width: 110px; }
   .stat-value { font-size: 20px; }
   .head-actions { width: 100%; }
+  .backbar-hint { display: none; }
 }
 
 
@@ -749,6 +780,8 @@ h1, h2, h3, h4 { font-weight: 700; }
 }
 @media (max-width: 820px) {
   .hw-grid { grid-template-columns: repeat(7, minmax(96px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
+  .hw-week-calendar { overflow-x: auto; }
+  .hw-week-calendar .cal-weekdays, .hw-week-calendar .cal-grid { min-width: 700px; }
 }
 @media (max-width: 520px) {
   .hw-grid { display: flex; flex-direction: column; overflow: visible; padding-bottom: 0; }
@@ -760,6 +793,10 @@ h1, h2, h3, h4 { font-weight: 700; }
   .hw-ongoing { width: auto; max-width: 100%; flex: 1 1 100%; }
   .hw-empty { margin: 0; }
   .hw-count { border-top: 0; border-left: 1px solid var(--border-soft); display: flex; align-items: center; padding: 0 8px; }
+  .hw-week-calendar { overflow-x: visible; }
+  .hw-week-calendar .cal-weekdays { display: none; min-width: 0; }
+  .hw-week-calendar .cal-grid { display: flex; flex-direction: column; min-width: 0; }
+  .hw-week-calendar .cal-cell { min-height: 0; border-right: 0; border-bottom: 1px solid var(--border-soft); }
   .ht-summary { gap: 6px; }
   .ht-summary-item { padding: 7px 8px; }
   .ht-summary-item b { font-size: 17px; }
@@ -770,6 +807,12 @@ h1, h2, h3, h4 { font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .hw-pill, .hw-ongoing, .ht-item { transition: none !important; }
 }
+
+/* 首页本周日历：与「项目排期 · 月度日历」同款表格与彩色条目 */
+.hw-week-calendar .cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.hw-week-calendar .cal-cell { cursor: default; }
+.hw-week-calendar .cal-cell:hover { background: transparent; }
+.hw-week-calendar .cal-cell.today:hover { background: var(--primary-soft); }
 
 /* ============ 首页 · 本周日历完整项目 / 待办事项 ============ */
 /* 本周日历独占整行，7 列有足够宽度显示项目全名；今日任务与待办事项在其下方并排 */
@@ -814,6 +857,12 @@ h1, h2, h3, h4 { font-weight: 700; }
 }
 .todo-item:hover { background: #f7fbff; border-color: #cfe0f5; }
 .todo-item.done { background: #fafbfd; }
+.todo-item.dragging { opacity: .45; border-style: dashed; }
+.todo-item.drag-over { background: #eef6ff; border-color: var(--primary); }
+.todo-handle { flex: 0 0 14px; width: 14px; align-self: stretch; min-height: 26px; display: flex; align-items: center; justify-content: center; color: #a9bcd4; cursor: grab; user-select: none; }
+.todo-handle::before { content: ''; display: block; width: 8px; height: 12px; background-image: radial-gradient(circle, currentColor 1.1px, transparent 1.2px); background-size: 4px 4px; background-position: 0 0; }
+.todo-handle:hover { color: var(--primary); }
+.todo-handle:active { cursor: grabbing; }
 .todo-check { position: relative; flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px; cursor: pointer; }
 .todo-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .todo-box { display: block; width: 18px; height: 18px; border: 2px solid #b9cfeb; border-radius: 5px; background: #fff; transition: background .15s, border-color .15s; }
@@ -830,6 +879,10 @@ h1, h2, h3, h4 { font-weight: 700; }
 .todo-doneat { color: #33855a; background: #e2f4e8; }
 .todo-ops { flex: 0 0 auto; display: flex; gap: 1px; }
 .todo-ops .icon-btn { width: 26px; height: 26px; font-size: 13px; }
+.todo-ops .todo-move { font-size: 14px; font-weight: 700; color: var(--text-2); }
+.todo-ops .todo-move:hover:not(:disabled) { background: #e6f0fc; color: var(--primary); }
+.todo-ops .icon-btn:disabled { opacity: .3; cursor: not-allowed; background: transparent; transform: none; }
+.todo-ops .icon-btn:disabled:hover { transform: none; }
 .todo-del:hover { color: var(--red); }
 .todo-foot { margin-top: 12px; font-size: 11px; color: var(--muted); line-height: 1.6; }
 .todo-footer-del { margin-right: auto; }
@@ -844,6 +897,9 @@ h1, h2, h3, h4 { font-weight: 700; }
   .todo-summary-item { padding: 7px 8px; }
   .todo-summary-item b { font-size: 17px; }
   .todo-toolbar { flex-wrap: wrap; }
+  .todo-item { gap: 6px; padding: 8px; }
+  .todo-ops .icon-btn { width: 22px; height: 22px; font-size: 12px; }
+  .todo-ops .todo-move { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hw-weekchip, .todo-item, .todo-box { transition: none !important; }
@@ -915,4 +971,24 @@ h1, h2, h3, h4 { font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ot-row { transition: none !important; }
+}
+
+/* ============ 全局隐藏解释说明类文字（口径 / 操作指引 / 字段提示 / 副标题 / 脚注） ============ */
+.card-subtitle,                 /* 卡片副标题 */
+.modal-head p,                  /* 弹窗副标题 */
+.card-head .muted,             /* 卡片头部口径说明 */
+.detail-edit-label em,         /* 详情页编辑行 hint */
+.field-hint,                  /* 表单字段提示 */
+.section-title > span,        /* 分区标题说明 */
+.stat-hint, .stat-more,       /* 统计卡灰色小字与「查看明细」指引 */
+.backbar-hint,                /* 返回条提示 */
+.banner-edit-hint,           /* 详情页「编辑中」提示条（不影响设置页操作反馈） */
+.todo-toolbar .muted, .todo-foot,
+.hw-note, .ht-note, .mpb-note, .mps-note, .kpi-detail-note,
+.muted.mt,                    /* 「计算规则」等说明段落 */
+.ot-owner-name .muted, .ot-owner-tip, .ot-calc-note, .ot-foot,
+.gantt-toolbar-note, .gantt-hint,
+.cloud-steps,                 /* 设置页云端同步说明步骤 */
+.setting-block > p.muted {    /* 设置页功能说明段落 */
+  display: none !important;
 }

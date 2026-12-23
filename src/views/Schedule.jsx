@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useViewState } from '../navMemory.js'
 import {
   useStore, PROJECT_TYPES, PROJECT_STATUS, MEMBER_STATUS, isBoardProject, isProgressComplete,
   projectStatus, isOverdue, isDueSoon, daysUntil, todayStr, monthNow, monthBounds,
@@ -9,43 +10,83 @@ import { Card, Badge, StatusBadge, EmptyState, Field, Input, Select, FilterBar, 
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 
-// 项目专属色板：每个项目分配一种颜色，月历 / 周历 / 甘特图保持一致
+// 项目专属色板：每个项目分配一种颜色，月历 / 周历 / 甘特图 / 首页保持一致
+// hue 为色相角（0-360），用于让日历中相邻条目的背景色拉开差距
 export const PROJECT_PALETTE = [
-  { bg: '#dceafc', fg: '#2e6bb4', bar: '#4a90e2' }, // 晴蓝
-  { bg: '#e2f4e8', fg: '#33855a', bar: '#5fb87e' }, // 抹茶绿
-  { bg: '#fcebf0', fg: '#c14a6e', bar: '#e27593' }, // 樱粉
-  { bg: '#fdf0df', fg: '#b97a2e', bar: '#eda75f' }, // 杏橙
-  { bg: '#edeafa', fg: '#6f5cbd', bar: '#9d8fd8' }, // 雾紫
-  { bg: '#e0f2f6', fg: '#2e8aa0', bar: '#55b1c4' }, // 湖青
-  { bg: '#fdf6d9', fg: '#a8862a', bar: '#e3b84f' }, // 奶黄
-  { bg: '#e4e9fb', fg: '#4a55b0', bar: '#7d88d8' }, // 风信紫
-  { bg: '#dff5ee', fg: '#2b8f74', bar: '#4fc0a1' }, // 薄荷
-  { bg: '#fdeadb', fg: '#c05f3c', bar: '#e8825e' }, // 珊瑚
+  { bg: '#dceafc', fg: '#2e6bb4', bar: '#4a90e2', hue: 212 }, // 晴蓝
+  { bg: '#e2f4e8', fg: '#33855a', bar: '#5fb87e', hue: 140 }, // 抹茶绿
+  { bg: '#fcebf0', fg: '#c14a6e', bar: '#e27593', hue: 345 }, // 樱粉
+  { bg: '#fdf0df', fg: '#b97a2e', bar: '#eda75f', hue: 32 }, // 杏橙
+  { bg: '#edeafa', fg: '#6f5cbd', bar: '#9d8fd8', hue: 262 }, // 雾紫
+  { bg: '#c9e9f2', fg: '#2e8aa0', bar: '#55b1c4', hue: 190 }, // 湖青
+  { bg: '#fbf0b5', fg: '#a8862a', bar: '#e3b84f', hue: 46 }, // 奶黄
+  { bg: '#cdd6f5', fg: '#4a55b0', bar: '#7d88d8', hue: 234 }, // 风信紫
+  { bg: '#cceee2', fg: '#2b8f74', bar: '#4fc0a1', hue: 162 }, // 薄荷
+  { bg: '#f8d4ca', fg: '#c05f3c', bar: '#e8825e', hue: 14 }, // 珊瑚
+  { bg: '#f0f7d8', fg: '#6b8a20', bar: '#a8c94a', hue: 78 }, // 青柠
+  { bg: '#f2d5ee', fg: '#9b4a91', bar: '#d179c8', hue: 305 }, // 玫紫
 ]
 
-function hashString(text) {
-  let h = 0
-  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0
-  return h
-}
-
-// 基于全部项目建立颜色映射：先按名称稳定取色，重名色则顺延，保证当前项目尽量一项目一色
+// 按开始日期依次取色：优先让「同一天会出现（日期区间重叠）」的项目背景色差距最大，
+// 再用使用次数做均衡，避免只有少数几种颜色反复出现；各视图用全量项目调用，结果一致
 export function buildProjectColors(projects) {
   const map = {}
-  const used = new Set()
-  ;[...projects]
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
-    .forEach((p) => {
-      let idx = hashString(String(p.name || p.id || '')) % PROJECT_PALETTE.length
-      let step = 0
-      while (used.has(idx) && step < PROJECT_PALETTE.length) {
-        idx = (idx + 1) % PROJECT_PALETTE.length
-        step += 1
-      }
-      used.add(idx)
-      map[p.id] = PROJECT_PALETTE[idx]
-    })
+  const n = PROJECT_PALETTE.length
+  const usage = new Array(n).fill(0)
+  const infos = [...projects]
+    .sort((a, b) => String(a.startDate || '').localeCompare(String(b.startDate || ''))
+      || String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
+    .map((p) => ({ p, s: String(p.startDate || ''), e: String(p.endDate || ''), colorIdx: null }))
+  infos.forEach((info, idx) => {
+    const neighbors = infos.slice(0, idx).filter((o) => info.s && o.e && info.s <= o.e && o.s <= info.e)
+    const neighborColors = new Set(neighbors.map((o) => o.colorIdx))
+    let best = 0
+    let bestScore = -Infinity
+    for (let i = 0; i < n; i++) {
+      let minD = 120
+      for (const o of neighbors) minD = Math.min(minD, bgDistance(PROJECT_PALETTE[i].bg, PROJECT_PALETTE[o.colorIdx].bg))
+      // 同天共现的项目绝不复用同一颜色；其余情况取色差最大、使用较少的颜色
+      const score = (neighborColors.has(i) ? -1000 : 0) + minD - usage[i]
+      if (score > bestScore) { bestScore = score; best = i }
+    }
+    info.colorIdx = best
+    usage[best] += 1
+    map[info.p.id] = PROJECT_PALETTE[best]
+  })
   return map
+}
+
+function bgRgb(hex) {
+  const m = /^#([\da-f]{6})$/i.exec(hex || '')
+  if (!m) return null
+  return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16)]
+}
+
+function bgDistance(a, b) {
+  const x = bgRgb(a), y = bgRgb(b)
+  if (!x || !y) return 999
+  return Math.sqrt((x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2 + (x[2] - y[2]) ** 2)
+}
+
+// 日历格子内按颜色错开显示顺序：保留首条（开始日期最早），其后每次挑与上一个背景色差距最大的项目，
+// 保证上下相邻的条目颜色不相似；只影响日历内显示顺序，不改变任何统计口径
+export function spreadByColor(list, colorMap) {
+  if (!Array.isArray(list) || list.length < 3) return list
+  const rest = list.slice(1)
+  const out = [list[0]]
+  let prev = (colorMap[list[0].id] || PROJECT_PALETTE[0]).bg
+  while (rest.length) {
+    let best = 0
+    let bestScore = -1
+    for (let i = 0; i < rest.length; i++) {
+      const score = bgDistance(prev, (colorMap[rest[i].id] || PROJECT_PALETTE[0]).bg)
+      if (score > bestScore) { bestScore = score; best = i }
+    }
+    const [picked] = rest.splice(best, 1)
+    out.push(picked)
+    prev = (colorMap[picked.id] || PROJECT_PALETTE[0]).bg
+  }
+  return out
 }
 
 function ProjectColorLegend({ projects, colorMap }) {
@@ -70,15 +111,15 @@ export function ScheduleView({ onOpenProject }) {
   const { state } = useStore()
   const { projects, members } = state
   const today = todayStr()
-  const [mode, setMode] = useState('month')
-  const [ym, setYm] = useState(monthNow())
-  const [weekStart, setWeekStart] = useState(() => {
+  const [mode, setMode] = useViewState('schedule', 'mode', 'month')
+  const [ym, setYm] = useViewState('schedule', 'ym', monthNow)
+  const [weekStart, setWeekStart] = useViewState('schedule', 'weekStart', () => {
     const d = new Date(today + 'T00:00:00')
     const day = d.getDay() || 7
     d.setDate(d.getDate() - day + 1)
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   })
-  const [filters, setFilters] = useState({ member: '', role: '', type: '', status: '' })
+  const [filters, setFilters] = useViewState('schedule', 'filters', { member: '', role: '', type: '', status: '' })
 
   const filtered = useMemo(() => projects.filter((p) => {
     // 与首页看板 / 成员统计同一口径：未成交、已完成、已取消及进度 100% 的项目
@@ -121,7 +162,7 @@ export function ScheduleView({ onOpenProject }) {
     return (
       <span
         className={`cal-pill ${overdue ? 'overdue' : ''}`}
-        style={{ background: c.bg, color: c.fg, borderLeftColor: c.bar }}
+        style={{ background: c.bg, color: c.fg }}
         title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${projectStatus(p)}｜${p.progress}%${overdue ? '｜已逾期' : ''}`}
         onClick={(e) => { e.stopPropagation(); onOpenProject(p.id) }}
       >
@@ -152,7 +193,7 @@ export function ScheduleView({ onOpenProject }) {
 }
 
 function MonthCalendar({ ym, filtered, projectDot, today, members, projectColors, onOpenProject }) {
-  const [selected, setSelected] = useState(today)
+  const [selected, setSelected] = useViewState('scheduleMonth', 'selected', today)
   // 切换月份时把选中日调整到该月，避免面板显示与日历不一致
   useEffect(() => {
     if (selected.slice(0, 7) === ym) return
@@ -175,7 +216,7 @@ function MonthCalendar({ ym, filtered, projectDot, today, members, projectColors
     const ps = filtered
       .filter((p) => p.startDate && p.endDate && p.startDate <= ds && p.endDate >= ds)
       .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || '') || String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
-    cells.push({ ds, day: d.getDate(), inMonth, ps })
+    cells.push({ ds, day: d.getDate(), inMonth, ps: spreadByColor(ps, projectColors) })
   }
   const selectedCell = cells.find((c) => c.ds === selected)
   const selectedProjects = selectedCell
@@ -282,7 +323,8 @@ function DayDetailPanel({ ds, projects, members, projectColors, today, onOpenPro
 function WeekCalendar({ start, filtered, projectDot, today, members, onShift, projectColors }) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const ds = addDays(start, i)
-    return { ds, label: `${['周一','周二','周三','周四','周五','周六','周日'][i]} ${ds.slice(5)}`, ps: filtered.filter((p) => p.startDate && p.endDate && p.startDate <= ds && p.endDate >= ds) }
+    const ps = filtered.filter((p) => p.startDate && p.endDate && p.startDate <= ds && p.endDate >= ds)
+    return { ds, label: `${['周一','周二','周三','周四','周五','周六','周日'][i]} ${ds.slice(5)}`, ps: spreadByColor(ps, projectColors) }
   })
   return (
     <Card
@@ -325,10 +367,10 @@ const GANTT_ZOOM_STEPS = [
 const GANTT_NAME_W = 260
 
 function GanttChart({ projects, today, members, onOpenProject, projectColors }) {
-  const [range, setRange] = useState(120)
-  const [zoomIdx, setZoomIdx] = useState(2)
-  const [selectedProjectId, setSelectedProjectId] = useState(null)
-  const [selectedDate, setSelectedDate] = useState(null)
+  const [range, setRange] = useViewState('scheduleGantt', 'range', 120)
+  const [zoomIdx, setZoomIdx] = useViewState('scheduleGantt', 'zoomIdx', 2)
+  const [selectedProjectId, setSelectedProjectId] = useViewState('scheduleGantt', 'selectedProjectId', null)
+  const [selectedDate, setSelectedDate] = useViewState('scheduleGantt', 'selectedDate', null)
   const scrollRef = useRef(null)
   const metricsRef = useRef(null)
 

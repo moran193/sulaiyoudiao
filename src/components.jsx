@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React from 'react'
+import { useViewState } from './navMemory.js'
 import { STATUS_COLORS } from './store.js'
 
 /* ============ 基础容器 ============ */
@@ -187,7 +188,7 @@ export function ConfirmDialog({ title, message, onConfirm, onCancel }) {
 /* ============ 表格 ============ */
 
 export function DataTable({ columns, rows, emptyText = '暂无数据', onRowClick, compact }) {
-  const [sort, setSort] = useState({ key: null, dir: 1 })
+  const [sort, setSort] = useViewState(`table:${columns.map((c) => c.title).join('|')}`, 'sort', { key: null, dir: 1 })
   const sorted = React.useMemo(() => {
     if (!sort.key) return rows
     return [...rows].sort((a, b) => {

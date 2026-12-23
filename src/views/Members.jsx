@@ -202,7 +202,6 @@ export function MemberDetailView({ memberId, onBack }) {
     <div className="page">
       <div className="page-head">
         <div>
-          <button className="btn btn-ghost btn-sm back-btn" onClick={onBack}>← 返回团队列表</button>
           <h1>{member.name} · 个人工作页</h1>
           <p>固定岗位：{member.role} · 状态：{member.status}{member.duties ? ` · 职责：${member.duties}` : ''}</p>
         </div>

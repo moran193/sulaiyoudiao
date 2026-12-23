@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react'
+import { useViewState } from '../navMemory.js'
 import {
   useStore, PROJECT_TYPES, PRIORITIES, DEAL_STATUS, PAYMENT_STATUS,
   PITCH_RESULTS, ROLE_KEYS, ROLE_LABELS, STATUS_COLORS, getStage,
@@ -155,13 +156,13 @@ function emptyProject(id) {
 export function ProjectsView({ onOpenProject, initialEditId, onEditHandled }) {
   const { state, generateProjectId, addProject, updateProject, deleteProject } = useStore()
   const { projects, members, leaders, planners, executors } = state
-  const [filters, setFilters] = useState({ month: '', type: '', lead: '', designer: '', planner: '', executor: '' })
+  const [filters, setFilters] = useViewState('projects', 'filters', { month: '', type: '', lead: '', designer: '', planner: '', executor: '' })
   const [editing, setEditing] = useState(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState(null)
   const [toast, setToast] = useState('')
-  const [viewMode, setViewMode] = useState('graph')
-  const [sortBy, setSortBy] = useState('endDate')
+  const [viewMode, setViewMode] = useViewState('projects', 'viewMode', 'graph')
+  const [sortBy, setSortBy] = useViewState('projects', 'sortBy', 'endDate')
 
   useEffect(() => {
     if (initialEditId) {
@@ -539,12 +540,25 @@ function ProjectFormModal({ project, isNew, members, leaders, planners, executor
 
 /* ============ 项目详情 / 进度管理 ============ */
 
-export function ProjectDetailView({ projectId, onBack, onEdit }) {
+// 详情页内联编辑的一行字段：不弹子页面，直接在原有卡片里改
+function EditRow({ label, hint, children }) {
+  return (
+    <div className="detail-edit-row">
+      <span className="detail-edit-label">{label}{hint && <em>{hint}</em>}</span>
+      {children}
+    </div>
+  )
+}
+
+export function ProjectDetailView({ projectId, onBack }) {
   const { state, updateProject, deleteProject } = useStore()
-  const { projects, members } = state
+  const { projects, members, leaders, planners, executors } = state
   const project = projects.find((p) => p.id === projectId)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [quickProgress, setQuickProgress] = useState(project?.progress || 0)
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState(null)
+  const [error, setError] = useState('')
 
   if (!project) return <div className="page"><EmptyState text="未找到该项目" action={<button className="btn btn-primary" onClick={onBack}>返回</button>} /></div>
 
@@ -553,79 +567,217 @@ export function ProjectDetailView({ projectId, onBack, onEdit }) {
   const mismatch = getRoleMismatch(project, members)
   const today = todayStr()
 
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
+  const startEdit = () => { setForm({ ...project, designerIds: getDesignerIds(project) }); setError(''); setEditing(true) }
+  const cancelEdit = () => { setEditing(false); setForm(null); setError('') }
+  const designerMembers = members.filter((m) => m.role === '设计师')
+  const selectedDesigners = form?.designerIds || []
+  const toggleDesigner = (id) => set('designerIds', selectedDesigners.includes(id) ? selectedDesigners.filter((x) => x !== id) : [...selectedDesigners, id])
+  const rosterOf = { lead: leaders, planner: planners, executor: executors }
+  const renderNameField = (field) => {
+    const listId = `detail-roster-${field}`
+    return (
+      <>
+        <Input list={listId} value={form[field] || ''} onChange={(e) => set(field, e.target.value)} placeholder="输入姓名" />
+        <datalist id={listId}>{(rosterOf[field] || []).map((n) => <option key={n} value={n} />)}</datalist>
+      </>
+    )
+  }
+  const handleTypeChange = (t) => setForm((f) => ({ ...f, type: t, pitchResult: t === 'pitch' ? '比稿进行中' : f.pitchResult }))
+  const handlePitchResult = (r) => setForm((f) => ({ ...f, pitchResult: r, dealStatus: r === '已中标' ? '已成交' : f.dealStatus === '已成交' && r !== '已中标' ? '待确认' : f.dealStatus }))
+
+  const saveEdit = () => {
+    if (!form.name.trim()) { setError('请填写项目名称'); return }
+    if (!form.id.trim()) { setError('请填写项目编号'); return }
+    if (form.endDate && form.startDate && form.endDate < form.startDate) { setError('结束日期不能早于开始日期'); return }
+    if (Number(form.paidAmount) > Number(form.dealAmount || 0)) { setError('已回款金额不能大于实际成交金额'); return }
+    const designerIds = form.designerIds || []
+    const progress = Math.max(0, Math.min(100, Number(form.progress) || 0))
+    // 成交日期已不在本页编辑，改为已成交时自动补齐，保证成交月份归属不丢
+    const dealDate = form.dealStatus === '已成交' && !form.dealDate ? today : form.dealDate
+    updateProject(project.id, {
+      ...form,
+      dealDate,
+      designerIds,
+      designer: designerIds[0] || '',
+      name: form.name.trim(),
+      progress,
+      budget: Number(form.budget) || 0,
+      quote: Number(form.quote) || 0,
+      dealAmount: Number(form.dealAmount) || 0,
+      paidAmount: Number(form.paidAmount) || 0,
+      estimatedHours: Number(form.estimatedHours) || 40,
+      taskCount: Number(form.taskCount) || 0,
+    })
+    setQuickProgress(progress)
+    setError('')
+    setEditing(false)
+    setForm(null)
+  }
+
   const quickUpdate = () => {
     const patch = { progress: Math.max(0, Math.min(100, Number(quickProgress) || 0)) }
     if (patch.progress === 100 && !project.actualCompleteDate) patch.actualCompleteDate = today
     updateProject(project.id, patch)
   }
 
-  return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <button className="btn btn-ghost btn-sm back-btn" onClick={onBack}>← 返回项目列表</button>
-          <h1>{project.name}</h1>
-          <p><span className="mono">{project.id}</span> · {project.client || '未填写客户'} · {projectTypeLabel(project.type, true)}</p>
+  // 详情卡片：编辑态按两列看板重排（左右高度接近、间距统一），展示态沿用四卡 + 两列
+  const timeCard = (
+    <Card title="时间安排" pad={false}>
+      {editing ? (
+        <div className="detail-edit">
+          <EditRow label="开始日期"><Input type="date" value={form.startDate || ''} onChange={(e) => set('startDate', e.target.value)} /></EditRow>
+          <EditRow label="计划完成（结束日期）"><Input type="date" value={form.endDate || ''} onChange={(e) => set('endDate', e.target.value)} /></EditRow>
+          <EditRow label="创建日期"><Input type="date" value={form.createdDate || ''} onChange={(e) => set('createdDate', e.target.value)} /></EditRow>
         </div>
-        <div className="head-actions">
-          <button className="btn btn-outline" onClick={() => setConfirmDelete(true)}>删除</button>
-          <button className="btn btn-primary" onClick={() => onEdit(project.id)}>编辑项目</button>
-        </div>
-      </div>
-
-      {isOverdue(project, today) && <div className="banner banner-danger">该项目已逾期 {Math.abs(daysUntil(project.endDate, today))} 天，当前进度 {project.progress}%。</div>}
-      {isDueSoon(project, today) && !isOverdue(project, today) && <div className="banner banner-warn">项目将在 {daysUntil(project.endDate, today)} 天后到期，请关注交付准备。</div>}
-      {missing.length > 0 && <div className="banner banner-danger">缺少角色：{missing.join('、')}。请在编辑项目中补齐人员分工。</div>}
-      {mismatch.length > 0 && !project.crossRoleApproved && <div className="banner banner-warn">存在跨岗位分配且未获管理者确认：{mismatch.map((x) => `${x.member}(${x.memberRole})承担${x.role}`).join('；')}</div>}
-
-      <div className="grid-4">
-        <Card title="当前进度" pad={false}>
-          <div className="detail-stat"><ProgressBar value={project.progress} /></div>
-          <div className="detail-stat"><span>项目状态</span><b>{projectStatus(project)}</b></div>
-          <div className="detail-stat"><span>当前阶段</span><b>{getStage(project.progress)}</b></div>
-        </Card>
-        <Card title="时间安排" pad={false}>
+      ) : (
+        <>
           <div className="detail-stat"><span>开始日期</span><b>{project.startDate || '—'}</b></div>
           <div className="detail-stat"><span>计划完成</span><b>{project.endDate || '—'}</b></div>
-        </Card>
-        <Card title="人员分工" pad={false}>
-          {ROLE_KEYS.map((k) => (
-            <div className="detail-stat" key={k}><span>{ROLE_LABELS[k]}</span><b>{nameOf(k)}</b></div>
-          ))}
-        </Card>
-        <Card title="财务概览" pad={false}>
-          <div className="detail-stat"><span>成交状态</span><b>{project.dealStatus}</b></div>
-        </Card>
-      </div>
+        </>
+      )}
+    </Card>
+  )
 
-      <div className="two-col">
-        <Card title="更新项目进度" subtitle="进度阶段：0% 未开始 · 1-30% 前期准备 · 31-60% 方案设计 · 61-90% 深化与执行 · 91-99% 交付准备 · 100% 已完成">
-          <div className="progress-editor">
-            <div className="row-between"><span>当前值：{project.progress}%（{getStage(project.progress)}）</span><b>{quickProgress}%</b></div>
-            <input type="range" min="0" max="100" value={quickProgress} onChange={(e) => setQuickProgress(Number(e.target.value))} className="range-input" />
-            <div className="quick-row">
-              <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(0)}>0% 未开始</button>
-              <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(30)}>30% 前期准备</button>
-              <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(60)}>60% 方案设计</button>
-              <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(90)}>90% 深化执行</button>
-              <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(100)}>100% 已完成</button>
+  const memberCard = (
+    <Card title="人员分工" pad={false}>
+      {editing ? (
+        <div className="detail-edit">
+          <EditRow label="项目负责人" hint="仅显示人名">{renderNameField('lead')}</EditRow>
+          <EditRow label="设计师（可多选）" hint="参与统计">
+            <div className="designer-multi">
+              {designerMembers.length === 0 && <span className="muted">暂无设计师成员</span>}
+              {designerMembers.map((m) => (
+                <label key={m.id} className={`designer-check ${selectedDesigners.includes(m.id) ? 'checked' : ''}`}>
+                  <input type="checkbox" checked={selectedDesigners.includes(m.id)} onChange={() => toggleDesigner(m.id)} />
+                  <span>{m.name}</span>
+                </label>
+              ))}
             </div>
-            <button className="btn btn-primary" onClick={quickUpdate}>保存进度</button>
-          </div>
-        </Card>
-        <Card title="执行信息">
-          <div className="detail-list">
-            <div><span>项目负责人</span><b>{nameOf('lead')}</b></div>
-          </div>
-        </Card>
-      </div>
+          </EditRow>
+          <EditRow label="策划">{renderNameField('planner')}</EditRow>
+          <EditRow label="执行">{renderNameField('executor')}</EditRow>
+          <EditRow label="跨岗位协作">
+            <label className="check-line">
+              <input type="checkbox" checked={!!form.crossRoleApproved} onChange={(e) => set('crossRoleApproved', e.target.checked)} />
+              已确认跨岗位例外分配
+            </label>
+          </EditRow>
+        </div>
+      ) : ROLE_KEYS.map((k) => (
+        <div className="detail-stat" key={k}><span>{ROLE_LABELS[k]}</span><b>{nameOf(k)}</b></div>
+      ))}
+    </Card>
+  )
 
-      <Card title="需求与备注">
+  const progressCard = (
+    <Card title="更新项目进度" subtitle="进度阶段：0% 未开始 · 1-30% 前期准备 · 31-60% 方案设计 · 61-90% 深化与执行 · 91-99% 交付准备 · 100% 已完成">
+      <div className="progress-editor">
+        <div className="row-between"><span>当前值：{project.progress}%（{getStage(project.progress)}）</span><b>{quickProgress}%</b></div>
+        <input type="range" min="0" max="100" value={quickProgress} onChange={(e) => setQuickProgress(Number(e.target.value))} className="range-input" />
+        <div className="quick-row">
+          <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(0)}>0% 未开始</button>
+          <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(30)}>30% 前期准备</button>
+          <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(60)}>60% 方案设计</button>
+          <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(90)}>90% 深化执行</button>
+          <button className="btn btn-outline btn-sm" onClick={() => setQuickProgress(100)}>100% 已完成</button>
+        </div>
+        <button className="btn btn-primary" onClick={quickUpdate}>保存进度</button>
+      </div>
+    </Card>
+  )
+
+  const reqCard = (
+    <Card title="需求与备注" pad={!editing}>
+      {editing ? (
+        <div className="detail-edit">
+          <EditRow label="需求描述"><Textarea value={form.requirement || ''} onChange={(e) => set('requirement', e.target.value)} placeholder="项目需求与交付内容" /></EditRow>
+          <EditRow label="项目备注"><Textarea value={form.note || ''} onChange={(e) => set('note', e.target.value)} /></EditRow>
+        </div>
+      ) : (
         <div className="detail-list">
           <div><span>需求描述</span><b>{project.requirement || '未填写'}</b></div>
           <div><span>项目备注</span><b>{project.note || '未填写'}</b></div>
         </div>
-      </Card>
+      )}
+    </Card>
+  )
+
+  const dealCard = editing && (
+    <Card title="成交状态" pad={false}>
+      <div className="detail-edit detail-edit-2col">
+        <EditRow label="比稿结果" hint="中标后成交状态自动设为已成交"><Select value={form.pitchResult || '比稿进行中'} onChange={(e) => handlePitchResult(e.target.value)} options={PITCH_RESULTS} /></EditRow>
+        <EditRow label="成交状态"><Select value={form.dealStatus} onChange={(e) => set('dealStatus', e.target.value)} options={DEAL_STATUS} /></EditRow>
+      </div>
+    </Card>
+  )
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          {editing ? (
+            <>
+              <Input className="head-edit-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="项目名称" />
+              <p className="head-edit-meta">
+                <span className="mono">{project.id}</span>
+                <span className="head-edit-sep">·</span>
+                <Input value={form.client || ''} onChange={(e) => set('client', e.target.value)} placeholder="客户名称" />
+                <span className="head-edit-sep">·</span>
+                <Select value={form.type} onChange={(e) => handleTypeChange(e.target.value)} options={PROJECT_TYPES} />
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>{project.name}</h1>
+              <p><span className="mono">{project.id}</span> · {project.client || '未填写客户'} · {projectTypeLabel(project.type, true)}</p>
+            </>
+          )}
+        </div>
+        <div className="head-actions">
+          {editing ? (
+            <>
+              <button className="btn btn-outline" onClick={cancelEdit}>取消编辑</button>
+              <button className="btn btn-primary" onClick={saveEdit}>保存修改</button>
+            </>
+          ) : (
+            <>
+              <button className="btn btn-outline" onClick={() => setConfirmDelete(true)}>删除</button>
+              <button className="btn btn-primary" onClick={startEdit}>编辑信息</button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {editing && error && <div className="banner banner-danger">{error}</div>}
+      {editing && <div className="banner banner-info banner-edit-hint">编辑中：可直接在下方卡片里修改项目信息，完成后点「保存修改」；点「取消编辑」放弃改动。</div>}
+      {isOverdue(project, today) && <div className="banner banner-danger">该项目已逾期 {Math.abs(daysUntil(project.endDate, today))} 天，当前进度 {project.progress}%。</div>}
+      {isDueSoon(project, today) && !isOverdue(project, today) && <div className="banner banner-warn">项目将在 {daysUntil(project.endDate, today)} 天后到期，请关注交付准备。</div>}
+      {missing.length > 0 && <div className="banner banner-danger">缺少角色：{missing.join('、')}。{editing ? '请在下方「人员分工」卡片中补齐。' : '请点击「编辑信息」在本页补齐人员分工。'}</div>}
+      {mismatch.length > 0 && !project.crossRoleApproved && <div className="banner banner-warn">存在跨岗位分配且未获管理者确认：{mismatch.map((x) => `${x.member}(${x.memberRole})承担${x.role}`).join('；')}</div>}
+
+      {editing ? (
+        <div className="detail-edit-grid">
+          <div className="detail-edit-col">{timeCard}{progressCard}{dealCard}</div>
+          <div className="detail-edit-col">{memberCard}{reqCard}</div>
+        </div>
+      ) : (
+        <>
+          <div className="grid-4">
+            <Card title="当前进度" pad={false}>
+              <div className="detail-stat"><ProgressBar value={project.progress} /></div>
+              <div className="detail-stat"><span>项目状态</span><b>{projectStatus(project)}</b></div>
+              <div className="detail-stat"><span>当前阶段</span><b>{getStage(project.progress)}</b></div>
+            </Card>
+            {timeCard}
+            {memberCard}
+            <Card title="财务概览" pad={false}>
+              <div className="detail-stat"><span>成交状态</span><b>{project.dealStatus}</b></div>
+            </Card>
+          </div>
+          <div className="two-col detail-two-col">{progressCard}{reqCard}</div>
+        </>
+      )}
 
       {confirmDelete && (
         <ConfirmDialog

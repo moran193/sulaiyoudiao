@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { useViewState } from '../navMemory.js'
 import {
   useStore, getMonthlyStats, monthNow, monthBounds, PROJECT_TYPES, PROJECT_STATUS,
   formatMoney, exportCSV, roleDisplayName, getDesignerIds, projectStatus,
@@ -12,8 +13,8 @@ import {
 export function MonthlyView() {
   const { state } = useStore()
   const { projects, members, leaders, planners, executors } = state
-  const [ym, setYm] = useState(monthNow())
-  const [filters, setFilters] = useState({ type: '', lead: '', designer: '', planner: '', executor: '', status: '' })
+  const [ym, setYm] = useViewState('monthly', 'ym', monthNow)
+  const [filters, setFilters] = useViewState('monthly', 'filters', { type: '', lead: '', designer: '', planner: '', executor: '', status: '' })
   const stats = useMemo(() => getMonthlyStats(projects, ym), [projects, ym])
 
   const nameOf = (p, k) => roleDisplayName(p, k, members)

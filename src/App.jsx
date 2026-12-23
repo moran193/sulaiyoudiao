@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { StoreProvider, useStore, exportJSON } from './store.js'
+import { captureScroll, restoreScroll } from './navMemory.js'
 import { DashboardView } from './views/Dashboard.jsx'
 import { MembersView, MemberDetailView } from './views/Members.jsx'
 import { ProjectsView, ProjectDetailView } from './views/Projects.jsx'
@@ -33,6 +34,7 @@ function syncLabel(sync) {
 function AppInner() {
   const { state, replaceState, resetAll, sync, syncNow } = useStore()
   const [page, setPage] = useState('dashboard')
+  const [pageHistory, setPageHistory] = useState([])   // 应用内访问历史，供「返回」按钮使用
   const [memberId, setMemberId] = useState(null)
   const [projectId, setProjectId] = useState(null)
   const [editProjectId, setEditProjectId] = useState(null)
@@ -40,6 +42,7 @@ function AppInner() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [toast, setToast] = useState('')
   const fileRef = useRef(null)
+  const pendingRestore = useRef(null)
 
   const showToast = (msg) => {
     setToast(msg)
@@ -66,17 +69,58 @@ function AppInner() {
     e.target.value = ''
   }
 
-  const navigate = (key) => {
-    setPage(key)
+  const clearSubViews = () => {
     setMemberId(null)
     setProjectId(null)
     setEditProjectId(null)
     setSidebarOpen(false)
   }
+  // 每次进入子页面/切换导航，先拍下「进入时的地方」：滚动位置 + 内部滚动容器 + 点击锚点
+  const pushHistory = (from) => setPageHistory((h) => [...h, { page: from, snap: captureScroll() }].slice(-20))
 
-  const openMember = (id) => { setMemberId(id); setProjectId(null); setPage('members') }
-  const openProject = (id) => { setProjectId(id); setMemberId(null); setPage('projects') }
-  const editProject = (id) => { setEditProjectId(id); setMemberId(null); setProjectId(null); setPage('projects') }
+  const navigate = (key) => {
+    if (key !== page) pushHistory(page)
+    setPage(key)
+    clearSubViews()
+  }
+
+  // 视图标识：同一导航页内进出详情页也会变化，用于触发位置还原
+  const viewKey = `${page}|${memberId || ''}|${projectId || ''}|${editProjectId || ''}`
+
+  // 页面重渲染后原位还原；连续几帧兜底，避免内容异步撑开导致偏移
+  useLayoutEffect(() => {
+    const snap = pendingRestore.current
+    if (!snap) return
+    let frames = 0
+    let raf = 0
+    const run = () => {
+      restoreScroll(snap)
+      frames += 1
+      if (frames < 4) raf = requestAnimationFrame(run)
+      else pendingRestore.current = null
+    }
+    run()
+    return () => cancelAnimationFrame(raf)
+  }, [viewKey])
+
+  // 返回上一个访问过的页面，并精确回到点击进入时的位置（返回本身不压栈）
+  const goBack = () => {
+    const last = pageHistory[pageHistory.length - 1]
+    const prev = last ? last.page : 'dashboard'
+    pendingRestore.current = last ? last.snap : { x: 0, y: 0, inner: [], anchor: null }
+    if (last) setPageHistory((h) => h.slice(0, -1))
+    setPage(prev)
+    clearSubViews()
+  }
+
+  // 进入详情也压栈：即使在同一导航页内切换，返回也能回到进入前的列表
+  const openMember = (id) => { pushHistory(page); setMemberId(id); setProjectId(null); setPage('members') }
+  const openProject = (id) => { pushHistory(page); setProjectId(id); setMemberId(null); setPage('projects') }
+  const editProject = (id) => { pushHistory(page); setEditProjectId(id); setMemberId(null); setProjectId(null); setPage('projects') }
+
+  const backKey = pageHistory.length ? pageHistory[pageHistory.length - 1].page : null
+  const backTo = backKey ? (NAV.find((n) => n.key === backKey)?.label || '上一页') : null
+  const canBack = !!backTo || page !== 'dashboard'
 
   const groups = [...new Set(NAV.map((n) => n.group))]
 
@@ -134,12 +178,23 @@ function AppInner() {
         </header>
 
         <div className="content">
+          <div className="page-backbar">
+            <button
+              className="btn btn-back"
+              onClick={goBack}
+              disabled={!canBack}
+              title={backTo ? `返回上一个访问的页面：${backTo}` : '已在工作台首页'}
+            >
+              返回
+            </button>
+            <span className="backbar-hint">{backTo ? '返回上一个访问的页面' : '已在工作台首页'}</span>
+          </div>
           {page === 'dashboard' && <DashboardView onOpenProject={openProject} onOpenMember={openMember} onNavigate={navigate} />}
           {page === 'members' && (memberId
-            ? <MemberDetailView memberId={memberId} onBack={() => setMemberId(null)} />
+            ? <MemberDetailView memberId={memberId} onBack={goBack} />
             : <MembersView onOpenMember={openMember} />)}
           {page === 'projects' && (projectId
-            ? <ProjectDetailView projectId={projectId} onBack={() => setProjectId(null)} onEdit={editProject} />
+            ? <ProjectDetailView projectId={projectId} onBack={goBack} onEdit={editProject} />
             : <ProjectsView onOpenProject={openProject} initialEditId={editProjectId} onEditHandled={() => setEditProjectId(null)} />)}
           {page === 'monthly' && <MonthlyView />}
           {page === 'resources' && <ResourcesView onOpenMember={openMember} />}

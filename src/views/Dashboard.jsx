@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { useViewState } from '../navMemory.js'
 import {
   useStore, getMonthlyStats, getAlerts,
   isBoardProject, isProgressComplete, projectStatus, isOverdue, isDueSoon, todayStr, monthNow, formatMoney,
@@ -9,7 +10,7 @@ import {
   Card, StatCard, SectionTitle, Badge, StatusBadge, ProgressBar, DataTable, Modal, EmptyState,
   Field, Input, Textarea
 } from '../components.jsx'
-import { PROJECT_PALETTE, buildProjectColors } from './Schedule.jsx'
+import { PROJECT_PALETTE, buildProjectColors, spreadByColor } from './Schedule.jsx'
 
 const WEEK_CN = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
@@ -23,7 +24,7 @@ function mondayOf(dateStr) {
 // 首页 · 本周日历：周一至周日 7 列，仅列出团队成员参与的项目；下方给出本周项目清单
 function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProject, onNavigate }) {
   const thisMonday = mondayOf(today)
-  const [start, setStart] = useState(thisMonday)
+  const [start, setStart] = useViewState('dashboardWeek', 'start', thisMonday)
 
   // 本周日历口径：仅显示团队成员参与的项目
   // （协作项目计入；未成交 / 已完成 / 已取消项目不计入；此处仍保留进度 100% 项目）
@@ -38,9 +39,9 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
     const ds = addDays(start, i)
     const ps = liuProjects
       .filter((p) => p.status !== '已取消' && p.startDate && p.endDate && p.startDate <= ds && p.endDate >= ds)
-      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
-    return { ds, ps }
-  }), [start, liuProjects])
+      .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || '') || String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
+    return { ds, ps: spreadByColor(ps, projectColors) }
+  }), [start, liuProjects, projectColors])
 
   // 本周团队成员参与的全部项目（去重），用于卡片底部的项目清单
   const weekProjects = useMemo(() => {
@@ -64,39 +65,38 @@ function HomeWeekCalendar({ projects, members, projectColors, today, onOpenProje
         </div>
       }
     >
-      <div className="hw-grid">
-        {days.map((d, i) => (
-          <div className={`hw-col ${d.ds === today ? 'today' : ''}`} key={d.ds}>
-            <div className="hw-head">
-              <span className="hw-weekday">{WEEK_CN[i]}</span>
-              <span className="hw-date">{d.ds.slice(5)}</span>
-              {d.ds === today && <span className="hw-today-tag">今天</span>}
-            </div>
-            <div className="hw-body">
-              {d.ps.length === 0
-                ? <span className="hw-empty">—</span>
-                : d.ps.map((p) => {
-                    const c = projectColors[p.id] || PROJECT_PALETTE[0]
-                    const isStart = p.startDate === d.ds
-                    const isEnd = p.endDate === d.ds
-                    return (
-                      <button
-                        key={p.id}
-                        className="hw-pill"
-                        style={{ background: c.bg, color: c.fg, borderLeftColor: c.bar }}
-                        title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${projectStatus(p)}`}
-                        onClick={() => onOpenProject(p.id)}
+      <div className="calendar hw-week-calendar">
+        <div className="cal-weekdays">{WEEK_CN.map((w) => <div key={w}>{w}</div>)}</div>
+        <div className="cal-grid">
+          {days.map((d) => (
+            <div key={d.ds} className={`cal-cell ${d.ds === today ? 'today' : ''}`}>
+              <div className="cal-day">
+                <span className="cal-day-num">{Number(d.ds.slice(8))}</span>
+                {d.ds === today && <span className="cal-day-today">今天</span>}
+                {d.ps.length > 0 && <span className="cal-day-count">{d.ps.length} 项</span>}
+              </div>
+              <div className="cal-events">
+                {d.ps.map((p) => {
+                  const c = projectColors[p.id] || PROJECT_PALETTE[0]
+                  const overdue = isOverdue(p, today)
+                  return (
+                    <div key={p.id} className="cal-event">
+                      <span
+                        className={`cal-pill ${overdue ? 'overdue' : ''}`}
+                        style={{ background: c.bg, color: c.fg }}
+                        title={`${p.name}｜${p.startDate} ~ ${p.endDate}｜${projectStatus(p)}${overdue ? '｜已逾期' : ''}`}
+                        onClick={(e) => { e.stopPropagation(); onOpenProject(p.id) }}
                       >
-                        {isStart && <em className="hw-mark">始</em>}
-                        {isEnd && <em className="hw-mark">止</em>}
-                        <span>{p.name}</span>
-                      </button>
-                    )
-                  })}
+                        {overdue ? '⚠️ ' : ''}{p.name}
+                      </span>
+                    </div>
+                  )
+                })}
+                {d.ps.length === 0 && <div className="cal-empty">—</div>}
+              </div>
             </div>
-            <div className="hw-count">{d.ps.length} 项</div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       <div className="hw-weeklist">
@@ -205,25 +205,36 @@ function HomeTodayTasks({ projects, members, today, onOpenProject, onNavigate })
   )
 }
 
-// 首页 · 待办事项：可新增、可编辑、可勾选完成、可删除，随全量 state 云端同步
+// 首页 · 待办事项：可新增、可编辑、可勾选完成、可删除、可手动调整顺序，仅保存在本机浏览器
 function TodoCard() {
-  const { state, generateTodoId, addTodo, updateTodo, deleteTodo, toggleTodo } = useStore()
+  const { state, generateTodoId, addTodo, updateTodo, deleteTodo, toggleTodo, reorderTodos } = useStore()
   const todos = Array.isArray(state.todos) ? state.todos : []
   const today = todayStr()
 
   const [draft, setDraft] = useState('')
-  const [showDone, setShowDone] = useState(true)
+  const [showDone, setShowDone] = useViewState('dashboardTodo', 'showDone', true)
   const [editor, setEditor] = useState(null)   // null | { mode:'new' } | { mode:'edit', todo }
   const [form, setForm] = useState({ text: '', note: '', due: '' })
+  const [dragId, setDragId] = useState(null)
+  const [overId, setOverId] = useState(null)
 
   const undone = todos.filter((t) => !t.done)
   const done = todos.filter((t) => t.done)
   const overdue = undone.filter((t) => t.due && t.due < today)
 
+  // 手动顺序优先（order 越小越靠前）；旧待办无 order 时按创建/完成时间倒序兜底
   const ordered = useMemo(() => {
-    const a = [...undone].sort((x, y) =>
-      String(y.createdAt || '').localeCompare(String(x.createdAt || '')) || String(y.id || '').localeCompare(String(x.id || '')))
-    const b = [...done].sort((x, y) => String(y.doneAt || '').localeCompare(String(x.doneAt || '')))
+    const byOrder = (x, y, fallback) => {
+      const ox = typeof x.order === 'number' ? x.order : null
+      const oy = typeof y.order === 'number' ? y.order : null
+      if (ox !== null && oy !== null) return ox - oy
+      if (ox !== null) return -1
+      if (oy !== null) return 1
+      return fallback(x, y)
+    }
+    const a = [...undone].sort((x, y) => byOrder(x, y, (p, q) =>
+      String(q.createdAt || '').localeCompare(String(p.createdAt || '')) || String(q.id || '').localeCompare(String(p.id || ''))))
+    const b = [...done].sort((x, y) => byOrder(x, y, (p, q) => String(q.doneAt || '').localeCompare(String(p.doneAt || ''))))
     return [...a, ...b]
   }, [todos])
   const visible = showDone ? ordered : ordered.filter((t) => !t.done)
@@ -259,10 +270,33 @@ function TodoCard() {
     setEditor(null)
   }
 
+  // 手动排序：仅在同一分组内移动（未完成 / 已完成各自排序，已完成始终沉底）
+  const commitOrder = (list) => reorderTodos(list.map((t) => t.id))
+  const moveBy = (index, delta) => {
+    const target = index + delta
+    if (target < 0 || target >= visible.length) return
+    if (visible[index].done !== visible[target].done) return
+    const arr = [...visible]
+    ;[arr[index], arr[target]] = [arr[target], arr[index]]
+    commitOrder(arr)
+  }
+  const dropOn = (fromId, toId) => {
+    const from = visible.findIndex((t) => t.id === fromId)
+    const to = visible.findIndex((t) => t.id === toId)
+    setDragId(null)
+    setOverId(null)
+    if (from < 0 || to < 0 || from === to) return
+    if (visible[from].done !== visible[to].done) return
+    const arr = [...visible]
+    const [moved] = arr.splice(from, 1)
+    arr.splice(to, 0, moved)
+    commitOrder(arr)
+  }
+
   return (
     <Card
       title="待办事项"
-      subtitle="可新增 · 可编辑 · 勾选即完成 · 随云端同步"
+      subtitle="可新增 · 可编辑 · 勾选即完成 · 拖拽或 ↑↓ 调整顺序 · 保存在本机"
       extra={<button className="btn btn-primary btn-sm" onClick={openNew}>＋ 新增待办</button>}
     >
       <div className="todo-quick">
@@ -282,7 +316,7 @@ function TodoCard() {
       </div>
 
       <div className="todo-toolbar">
-        <span className="muted">未完成在前 · 已完成自动沉底</span>
+        <span className="muted">拖动左侧手柄或点击 ↑↓ 调整顺序 · 未完成在前 · 已完成自动沉底</span>
         <button className="todo-toggle" onClick={() => setShowDone((v) => !v)}>
           {showDone ? '隐藏已完成' : `显示已完成 (${done.length})`}
         </button>
@@ -292,10 +326,25 @@ function TodoCard() {
         ? <EmptyState text={todos.length ? '没有需要显示的待办事项' : '还没有待办事项，添加一条吧'} />
         : (
           <div className="todo-list">
-            {visible.map((t) => {
+            {visible.map((t, idx) => {
               const isOverdue = !t.done && t.due && t.due < today
+              const sameGroup = (i) => i >= 0 && i < visible.length && visible[i].done === t.done
+              const canUp = sameGroup(idx - 1)
+              const canDown = sameGroup(idx + 1)
               return (
-                <div className={`todo-item ${t.done ? 'done' : ''}`} key={t.id}>
+                <div
+                  className={`todo-item ${t.done ? 'done' : ''} ${dragId === t.id ? 'dragging' : ''} ${overId === t.id && dragId && dragId !== t.id ? 'drag-over' : ''}`}
+                  key={t.id}
+                  onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overId !== t.id) setOverId(t.id) }}
+                  onDrop={(e) => { e.preventDefault(); dropOn(e.dataTransfer.getData('text/plain') || dragId, t.id) }}
+                >
+                  <span
+                    className="todo-handle"
+                    title="按住拖动调整顺序"
+                    draggable
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setDragId(t.id) }}
+                    onDragEnd={() => { setDragId(null); setOverId(null) }}
+                  />
                   <label className="todo-check" title={t.done ? '标记为未完成' : '标记为已完成'}>
                     <input type="checkbox" checked={!!t.done} onChange={() => toggleTodo(t.id)} />
                     <span className="todo-box" />
@@ -311,6 +360,8 @@ function TodoCard() {
                     )}
                   </div>
                   <div className="todo-ops">
+                    <button className="icon-btn todo-move" title="上移" disabled={!canUp} onClick={() => moveBy(idx, -1)}>↑</button>
+                    <button className="icon-btn todo-move" title="下移" disabled={!canDown} onClick={() => moveBy(idx, 1)}>↓</button>
                     <button className="icon-btn todo-edit" title="编辑" onClick={() => openEdit(t)}>✎</button>
                     <button className="icon-btn todo-del" title="删除" onClick={() => deleteTodo(t.id)}>🗑️</button>
                   </div>
@@ -320,7 +371,7 @@ function TodoCard() {
           </div>
         )}
 
-      <p className="todo-foot">待办事项保存在云端共享数据库，同一链接的其他电脑会自动同步；勾选、编辑、删除后约 1 秒上传。</p>
+      <p className="todo-foot">待办事项保存在本机浏览器；勾选、编辑、删除、调整顺序后立即生效。顺序在未完成与已完成分组内各自生效。</p>
 
       {editor && (
         <Modal

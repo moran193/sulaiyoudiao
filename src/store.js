@@ -916,7 +916,30 @@ export function StoreProvider({ children }) {
   }, [state.todos])
 
   const addTodo = useCallback((todo) => {
-    setState((s) => ({ ...s, todos: [todo, ...(s.todos || [])] }))
+    setState((s) => {
+      const list = s.todos || []
+      // 新待办总是排在最前：取比现有最小 order 更小的值
+      const orders = list.map((t) => (typeof t.order === 'number' ? t.order : 0))
+      const min = orders.length ? Math.min(...orders) : 0
+      return { ...s, todos: [{ ...todo, order: min - 1 }, ...list] }
+    })
+  }, [])
+
+  // 手动调整待办顺序：按传入的 id 顺序重写 order；未参与本次排序的待办保留相对次序并沉底
+  const reorderTodos = useCallback((ids) => {
+    setState((s) => {
+      const list = s.todos || []
+      const pos = new Map(ids.map((id, i) => [id, i]))
+      const rest = list
+        .filter((t) => !pos.has(t.id))
+        .sort((x, y) => (typeof x.order === 'number' ? x.order : 0) - (typeof y.order === 'number' ? y.order : 0))
+        .map((t, i) => [t.id, ids.length + i])
+      const finalPos = new Map([...pos, ...rest])
+      return {
+        ...s,
+        todos: list.map((t) => ({ ...t, order: finalPos.get(t.id) })),
+      }
+    })
   }, [])
 
   const updateTodo = useCallback((id, patch) => {
@@ -1037,6 +1060,7 @@ export function StoreProvider({ children }) {
       updateTodo,
       deleteTodo,
       toggleTodo,
+      reorderTodos,
       generateOvertimeId,
       addOvertimeRecord,
       updateOvertimeRecord,
@@ -1052,7 +1076,7 @@ export function StoreProvider({ children }) {
       replaceState,
       resetAll,
     }),
-    [state, sync, syncNow, generateProjectId, addProject, updateProject, deleteProject, generateTodoId, addTodo, updateTodo, deleteTodo, toggleTodo, generateOvertimeId, addOvertimeRecord, updateOvertimeRecord, deleteOvertimeRecord, addCompRecord, updateCompRecord, deleteCompRecord, setOvertimeBase, updateMember, updatePlanners, updateLeaders, updateExecutors, replaceState, resetAll]
+    [state, sync, syncNow, generateProjectId, addProject, updateProject, deleteProject, generateTodoId, addTodo, updateTodo, deleteTodo, toggleTodo, reorderTodos, generateOvertimeId, addOvertimeRecord, updateOvertimeRecord, deleteOvertimeRecord, addCompRecord, updateCompRecord, deleteCompRecord, setOvertimeBase, updateMember, updatePlanners, updateLeaders, updateExecutors, replaceState, resetAll]
   )
 
   return React.createElement(StoreContext.Provider, { value }, children)
