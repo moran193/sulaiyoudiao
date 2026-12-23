@@ -11,47 +11,12 @@ import {
   Card, Badge, PriorityBadge, ProgressBar, EmptyState, Field, Input,
   Select, Textarea, Modal, ConfirmDialog, DataTable, FilterBar, FilterItem, SectionTitle
 } from '../components.jsx'
+// 图形视图与项目排期日历共用同一套色板与分配算法，保证同一项目两处色值完全一致
+import { PROJECT_PALETTE, buildProjectColors } from './Schedule.jsx'
 
-/* ============ 图形化视图：项目专属色（与排期日历一致） ============ */
-const PROJECT_PALETTE = [
-  { bg: '#dceafc', fg: '#2e6bb4', bar: '#4a90e2' }, // 晴蓝
-  { bg: '#e2f4e8', fg: '#33855a', bar: '#5fb87e' }, // 抹茶绿
-  { bg: '#fcebf0', fg: '#c14a6e', bar: '#e27593' }, // 樱粉
-  { bg: '#fdf0df', fg: '#b97a2e', bar: '#eda75f' }, // 杏橙
-  { bg: '#edeafa', fg: '#6f5cbd', bar: '#9d8fd8' }, // 雾紫
-  { bg: '#e0f2f6', fg: '#2e8aa0', bar: '#55b1c4' }, // 湖青
-  { bg: '#fdf6d9', fg: '#a8862a', bar: '#e3b84f' }, // 奶黄
-  { bg: '#e4e9fb', fg: '#4a55b0', bar: '#7d88d8' }, // 风信紫
-  { bg: '#dff5ee', fg: '#2b8f74', bar: '#4fc0a1' }, // 薄荷
-  { bg: '#fdeadb', fg: '#c05f3c', bar: '#e8825e' }, // 珊瑚
-]
-
+/* ============ 图形化视图：项目专属色（与项目排期月历一致） ============ */
 // 未成交项目（类型 lost）的卡片统一用灰色，与类型徽标 / 分布图例的「未成交=灰」保持一致
 const LOST_CARD_COLOR = { bg: '#eef1f5', fg: '#6b7280', bar: '#c9cdd4' }
-
-function hashString(text) {
-  let h = 0
-  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0
-  return h
-}
-
-function buildProjectColors(projects) {
-  const map = {}
-  const used = new Set()
-  ;[...projects]
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
-    .forEach((p) => {
-      let idx = hashString(String(p.name || p.id || '')) % PROJECT_PALETTE.length
-      let step = 0
-      while (used.has(idx) && step < PROJECT_PALETTE.length) {
-        idx = (idx + 1) % PROJECT_PALETTE.length
-        step += 1
-      }
-      used.add(idx)
-      map[p.id] = PROJECT_PALETTE[idx]
-    })
-  return map
-}
 
 function RingProgress({ value, color = '#4a90e2', size = 72 }) {
   const v = Math.max(0, Math.min(100, Number(value) || 0))

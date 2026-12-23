@@ -11,20 +11,24 @@ import { Card, Badge, StatusBadge, EmptyState, Field, Input, Select, FilterBar, 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 
 // 项目专属色板：每个项目分配一种颜色，月历 / 周历 / 甘特图 / 首页保持一致
+// 配色取自 color.screenhue.com 的协调方案（Macaron Shelf / Pastel Rainbow / Soft Spectrum /
+// Poolside / Fresh Sprout / Cloud Nine / Peony Bloom / Lilac Garden / Tulip Field / Lemonade Stand）：
+// bg 为方案浅色卡、fg 为同色相深色卡（文字对比度均 >= 4.5）、bar 为方案主色（色标圆点）。
+// 12 色按色相交错排列，两两 RGB 距离 >= 40，保证日历里相邻条目背景色不相似。
 // hue 为色相角（0-360），用于让日历中相邻条目的背景色拉开差距
 export const PROJECT_PALETTE = [
-  { bg: '#dceafc', fg: '#2e6bb4', bar: '#4a90e2', hue: 212 }, // 晴蓝
-  { bg: '#e2f4e8', fg: '#33855a', bar: '#5fb87e', hue: 140 }, // 抹茶绿
-  { bg: '#fcebf0', fg: '#c14a6e', bar: '#e27593', hue: 345 }, // 樱粉
-  { bg: '#fdf0df', fg: '#b97a2e', bar: '#eda75f', hue: 32 }, // 杏橙
-  { bg: '#edeafa', fg: '#6f5cbd', bar: '#9d8fd8', hue: 262 }, // 雾紫
-  { bg: '#c9e9f2', fg: '#2e8aa0', bar: '#55b1c4', hue: 190 }, // 湖青
-  { bg: '#fbf0b5', fg: '#a8862a', bar: '#e3b84f', hue: 46 }, // 奶黄
-  { bg: '#cdd6f5', fg: '#4a55b0', bar: '#7d88d8', hue: 234 }, // 风信紫
-  { bg: '#cceee2', fg: '#2b8f74', bar: '#4fc0a1', hue: 162 }, // 薄荷
-  { bg: '#f8d4ca', fg: '#c05f3c', bar: '#e8825e', hue: 14 }, // 珊瑚
-  { bg: '#f0f7d8', fg: '#6b8a20', bar: '#a8c94a', hue: 78 }, // 青柠
-  { bg: '#f2d5ee', fg: '#9b4a91', bar: '#d179c8', hue: 305 }, // 玫紫
+  { bg: '#FF8A65', fg: '#3E2723', bar: '#CC5500', hue: 14 }, // Lemonade Stand · 珊瑚橙
+  { bg: '#BAFFC9', fg: '#1B4332', bar: '#6BCB77', hue: 133 }, // Pastel Rainbow · 浅薄荷
+  { bg: '#F7B267', fg: '#3E2723', bar: '#F4A261', hue: 31 }, // Tulip Field · 蜜橙
+  { bg: '#7FD8F5', fg: '#05445E', bar: '#1B98E0', hue: 195 }, // Poolside · 晴青
+  { bg: '#FDE68A', fg: '#6F5333', bar: '#F9D949', hue: 48 }, // Soft Spectrum · 奶油黄
+  { bg: '#E8F7FF', fg: '#1B4965', bar: '#64B5F6', hue: 201 }, // Poolside · 冰蓝
+  { bg: '#FFFFBA', fg: '#556B2F', bar: '#FFD93D', hue: 60 }, // Pastel Rainbow · 柠檬黄
+  { bg: '#C4D3EA', fg: '#0D47A1', bar: '#51627E', hue: 216 }, // Cloud Nine · 雾霭蓝
+  { bg: '#B5D99C', fg: '#1B4332', bar: '#8BC34A', hue: 95 }, // Peony Bloom · 苹果绿
+  { bg: '#B8A1D9', fg: '#3A0CA3', bar: '#9D4EDD', hue: 265 }, // Lilac Garden · 淡紫
+  { bg: '#8CC084', fg: '#1B4332', bar: '#52B788', hue: 112 }, // Fresh Sprout · 草绿
+  { bg: '#F7C5CC', fg: '#9B2335', bar: '#F08A9C', hue: 352 }, // Macaron Shelf · 马卡龙粉
 ]
 
 // 按开始日期依次取色：优先让「同一天会出现（日期区间重叠）」的项目背景色差距最大，

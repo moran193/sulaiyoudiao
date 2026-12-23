@@ -34,11 +34,10 @@ function MemberProjectStats({ projects, members, onOpenProject, projectColors })
                       <button
                         key={p.id}
                         className="mps-project"
-                        style={{ borderLeftColor: c.bar }}
+                        style={{ background: c.bg, color: c.fg }}
                         title="点击查看项目详情"
                         onClick={() => onOpenProject(p.id)}
                       >
-                        <i style={{ background: c.bar }} />
                         {p.name}
                       </button>
                     )

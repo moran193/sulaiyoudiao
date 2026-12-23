@@ -440,10 +440,10 @@ function MemberProjectBrief({ projects, members, onOpenProject, projectColors })
                       <button
                         key={p.id}
                         className="mpb-chip"
+                        style={{ background: c.bg, color: c.fg }}
                         title="点击查看项目详情"
                         onClick={() => onOpenProject(p.id)}
                       >
-                        <i style={{ background: c.bar }} />
                         {p.name}
                       </button>
                     )
